@@ -36,7 +36,7 @@ this repository.
 |---|---|
 | `boot-*` | it starts, shows the title, the menu and E1L1; two runs are the same; the Pager's processor draws and plays exactly what a PC does |
 | `menu-*` | new game, back out, quit, with the Pager's buttons |
-| `play-*` | walking, sidestepping, jumping, crouching, firing, changing weapons, a door, saving and loading, getting hurt, recording a demo and playing it back |
+| `play-*` | walking, sidestepping, jumping, crouching, firing, changing weapons, all of that at once, items and the map, a door, saving and loading, getting hurt, recording a demo and playing it back |
 | `level-1` to `6` | each shareware level on the hardest skill: a look into every sector, two ways |
 | `monkey-1` to `6` | two minutes of random buttons in each level |
 | `sound-shots` | shots are heard, in the band the buzzer can play, and do not clip |

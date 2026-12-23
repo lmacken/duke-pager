@@ -28,6 +28,16 @@ int pager_in_menu(void)
 	return (gm & (MODE_MENU | MODE_DEMO)) || !(gm & MODE_GAME);
 }
 
+int pager_weapon_ready(void)
+{
+	struct player_struct *p = &ps[myconnectindex];
+
+	// (what cheatkeys() in sector.c asks before it changes the weapon)
+	return p->last_pissed_time <= 26 * 218 && !p->show_empty_weapon && !p->kickback_pic &&
+		!p->quick_kick && !p->access_incs && !p->knee_incs && sprite[p->i].xrepeat > 32 &&
+		(!p->weapon_pos || (p->holster_weapon && p->weapon_pos == -9));
+}
+
 void pager_game_tic(void)
 {
 	static int health = -1;
@@ -123,12 +133,13 @@ void pager_state_line(char *buf, int size)
 	int health = p->i >= 0 && p->i < MAXSPRITES ? sprite[p->i].extra : 0;
 
 	snprintf(buf, size, "tics=%d gm=%d menu=%d level=E%dL%d x=%d y=%d z=%d ang=%d sect=%d "
-		"health=%d weapon=%d ammo=%d kills=%d jump=%d eye=%d moving=%d doors=%d",
+		"health=%d weapon=%d ammo=%d kills=%d jump=%d eye=%d moving=%d doors=%d item=%d map=%d",
 		pager_tics, p->gm, (p->gm & MODE_MENU) ? current_menu : -1,
 		ud.volume_number + 1, ud.level_number + 1,
 		p->posx, p->posy, p->posz, p->ang, p->cursectnum, health,
 		p->curr_weapon, p->ammo_amount[p->curr_weapon], p->actors_killed,
-		p->jumping_counter, p->truefz - p->posz, animatecnt, moved_sectors());
+		p->jumping_counter, p->truefz - p->posz, animatecnt, moved_sectors(),
+		p->inven_icon, ud.overhead_on);
 }
 
 int pager_visit(int n, int way)

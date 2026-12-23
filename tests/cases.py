@@ -174,7 +174,25 @@ FIRE = play("play-weapons", E1L1 + ["--frames", "420", "--state", "1", "--hash",
 DOOR = play("play-door", E1L1 + ["--frames", "240", "--state", "1", "--hash", "30",
     "--place", "213,0", "--buttons", "90:up:60,160:green"])
 SAVE = play("play-save-load", E1L1 + ["--frames", "480", "--state", "1", "--hash", "30",
-    "--buttons", "80:up:30,120:green:20,125:power,180:green,250:up:60,330:red:10,333:power,370:green"])
+    "--buttons", "80:up:30,120:green:20,125:power,180:green,250:up:60,"
+    "330:red:3,331:green:3,345:down,355:down,365:green,380:green,395:green"])
+ARMED = "40:d:2,43:n:2,46:s:2,49:t:2,52:u:2,55:f:2,58:f:2"      # every weapon, every item
+FIGHT = play("play-fight", E1L1 + ["--frames", "600", "--state", "1", "--hash", "30",
+    "--keys", ARMED, "--buttons",
+    # sidestepping, then fire; firing, then sidestep; both at once and a direction at once after
+    "64:green:36,66:left:26,74:red:15,110:red:40,120:green:25,122:right:20,"
+    "170:red:20,171:green:20,172:left:15,"
+    # another weapon while firing, while sidestepping, and right after it
+    "210:red:55,213:power,270:green:40,272:right:15,280:power,284:power,288:power,"
+    "420:power,424:power,428:power,432:power,436:power,"
+    # Red and Green, but not at once; then at once
+    "340:red:12,350:green:4,560:green:4,562:red:4"])
+ITEMS = play("play-items", E1L1 + ["--frames", "560", "--state", "1", "--hash", "30",
+    "--keys", ARMED,
+    "--buttons", "100:power:30,105:right,115:right,150:power:10,154:left,180:power:20,"
+    # the map, twice more to put it away; the weapon before; walking on with Power
+    "230:power:6,232:up,250:power:6,252:up,270:power:6,272:up,300:power:6,302:down,"
+    "340:up:60,350:power:3,380:power:12,383:left:20,430:power:20"])
 HURT = play("play-hurt", ["-v1", "-l2", "-s4", "--frames", "900", "--state", "5", "--hash", "50",
     "--vibrate", "--monkey", "9"])
 DIE = play("play-die", ["-v1", "-l6", "-s4", "--frames", "1160", "--state", "10", "--hash", "50",
@@ -240,6 +258,51 @@ def _(lab, golden, notes):
     return c
 
 
+@case("play-fight")
+def _(lab, golden, notes):
+    """Firing, sidestepping and changing weapons at the same time is no menu; Red and Green at once is"""
+    c = Check()
+    r = lab.run("play-fight", FIGHT)
+    if c.ran(r):
+        opened = [f for f, s in r.states.items() if s["menu"] != -1]
+        c(opened and min(opened) >= 562, f"a menu in the middle of a fight, at frame {min(opened or [0])}")
+        c(r.end["menu"] == 50, f"Red and Green at once is not the menu: {r.end}")
+        for a, b, what in ((73, 90, "sidestepping"), (109, 150, "standing"), (169, 192, "both at once")):
+            c(r.at(b)["ammo"] < r.at(a)["ammo"], f"no shot fired, {what}")
+        for a, b, what in ((73, 90, "with a shot"), (121, 143, "after the first shot"), (171, 188, "both at once")):
+            s, e = r.at(a), r.at(b)
+            c(s["ang"] == e["ang"] and math.hypot(e["x"] - s["x"], e["y"] - s["y"]) > 300,
+              f"no sidestep, {what}: {s} {e}")
+        c([r.at(f)["weapon"] for f in (212, 235, 338)] == [1, 2, 5],
+          f"Power four times: {[r.at(f)['weapon'] for f in (212, 235, 338)]}, not 1, 2, 5")
+        went = [s["weapon"] for f, s in sorted(r.states.items()) if 419 <= f < 555]
+        went = [w for i, w in enumerate(went) if not i or w != went[i - 1]]
+        c(len(went) == 6, f"Power five times, quickly, gave {len(went) - 1} changes: {went}")
+        c(r.at(262)["ammo"] < r.at(235)["ammo"], "Red did not go on firing with the new weapon")
+        c.extend(golden.text("play-fight", r.hashes))
+    return c
+
+
+@case("play-items")
+def _(lab, golden, notes):
+    """Power with the D-pad: choose an item, the map, the weapon before; held, it uses the item"""
+    c = Check()
+    r = lab.run("play-items", ITEMS)
+    if c.ran(r):
+        items = [r.at(f)["item"] for f in (99, 112, 125, 165)]
+        c(items[1] != items[0] and items[2] != items[1], f"right does not choose: {items}")
+        c(items[3] == items[1], f"left does not go back: {items}")
+        c(r.at(99)["ang"] == r.at(170)["ang"], "it turned while choosing")
+        c([r.at(f)["map"] for f in (229, 245, 265, 285)] == [0, 1, 2, 0], "the map did not come and go")
+        c(r.at(299)["weapon"] != r.at(330)["weapon"], "down did not change the weapon")
+        c(r.at(349)["weapon"] != r.at(375)["weapon"], "Power did not, walking")
+        c(r.at(349)["y"] != r.at(395)["y"] or r.at(349)["x"] != r.at(395)["x"], "it stopped walking")
+        c(r.at(379)["ang"] == r.at(391)["ang"], "it turned with Power held")
+        c(r.at(393)["ang"] != r.at(402)["ang"], "it did not turn with Power let go")
+        c.extend(golden.text("play-items", r.hashes))
+    return c
+
+
 @case("play-door")
 def _(lab, golden, notes):
     """Green opens a door"""
@@ -254,11 +317,11 @@ def _(lab, golden, notes):
 
 @case("play-save-load")
 def _(lab, golden, notes):
-    """Green with Power saves, without a name having to be typed; Red with Power loads"""
+    """Green with Power saves, without a name having to be typed; the menu loads"""
     c = Check()
     r = lab.run("play-save-load", SAVE)
     if c.ran(r):
-        saved, away, back = r.at(240), r.at(325), r.at(400)
+        saved, away, back = r.at(240), r.at(325), r.at(425)
         place = lambda s: (s["x"], s["y"], s["ang"])
         f = r.dir / "game0.sav"
         if c(f.exists(), "no game0.sav"):

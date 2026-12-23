@@ -61,6 +61,7 @@ void pager_buttons_tick(unsigned now_ms);
 
 extern int pager_tics;                      // tics played since the program started
 int  pager_in_menu(void);                   // the buttons work a menu, or a question
+int  pager_weapon_ready(void);               // it can be changed now
 void pager_game_tic(void);                  // called by the game after each tic
 void pager_quotes(void);                    // and once it has read its scripts
 

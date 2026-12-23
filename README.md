@@ -21,16 +21,18 @@ two commands. [Why](#why-there-is-no-download).
 | | |
 |---|---|
 | D-pad | walk and turn |
-| Red | fire |
+| Red | fire, also with Green held |
 | Green | open doors, press switches |
 | Green + left / right | sidestep |
 | Green + up | jump |
 | Green + down | crouch, and again to stand up |
 | Power | next weapon |
-| Power, held | use the chosen item, the medkit first |
-| Green + Power | save |
-| Red + Power | load |
-| Red + Green | menu |
+| Power + down | previous weapon |
+| Power + left / right | choose an item: medkit, jetpack ... |
+| Power, held and let go | use it |
+| Power + up | map: over the game, by itself, off |
+| Green + Power | save (D-pad let go) |
+| Red + Green at once | menu (D-pad let go), also to load and to quit |
 
 In menus and for questions, Green is yes and Red is no.
 

@@ -14,15 +14,18 @@
 # later; see GPL.TXT, and NOTICE.txt for the game's own terms.
 #
 #   D-pad                walk and turn
-#   Red                  fire
+#   Red                  fire, also while Green is held
 #   Green                open, press
 #   Green + left/right   sidestep
 #   Green + up           jump
 #   Green + down         crouch; again to stand up
 #   Power                next weapon
-#   Power, held          use the chosen item (medkit)
-#   Green + Power        save, Red + Power load
-#   Red + Green          menu, and in it Quit Game
+#   Power + down         previous weapon
+#   Power + left/right   choose an item
+#   Power, held          use it (medkit, jetpack ...), on letting go
+#   Power + up           map
+#   Green + Power        save (with the D-pad let go)
+#   Red + Green at once  menu (with the D-pad let go): Load Game, Quit Game
 
 PAYLOAD_DIR="/root/payloads/user/games/duke3d"
 [ -n "$_PAYLOAD_HOME" ] && [ -f "$_PAYLOAD_HOME/duke3d" ] && PAYLOAD_DIR="$_PAYLOAD_HOME"
@@ -53,7 +56,7 @@ fi
 [ -f DUKE3D.GRP ] || fail "copy DUKE3D.GRP to $PAYLOAD_DIR first"
 
 LOG "Duke Nukem 3D"
-LOG "Red fires, Green opens doors, Red+Green is the menu. Press any button..."
+LOG "Red fires, Green opens doors, Red and Green at once is the menu. Press any button..."
 WAIT_FOR_INPUT >/dev/null 2>&1
 
 # >>> the screen, the buttons and the buzzer go to the game >>>
