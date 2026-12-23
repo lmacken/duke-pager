@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 Original Source: 1996 - Todd Replogle
 Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
+Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
 */
 //-------------------------------------------------------------------------
 
@@ -317,6 +318,63 @@ void makeitfall(short i)
 }
 
 
+// The key words and the labels by their names. Every word of the scripts used
+// to be compared with each of the 110 key words and up to 1400 labels in turn.
+#define NAMEHASH 1024
+static short keyhash[NAMEHASH], keynext[NUMKEYWORDS];       // each a number + 1
+static short labelhash[NAMEHASH], labelnext[MAXLABELS];
+static int labelshashed;
+
+static unsigned namehash(const char *s)
+{
+    unsigned h = 0;
+
+    while( *s ) h = h*31 + (unsigned char)*(s++);
+    return (h ^ (h>>10)) & (NAMEHASH-1);
+}
+
+// the key word's number, or -1
+static int findkeyword(const char *name)
+{
+    static char ready;
+    unsigned h;
+    int i;
+
+    if( !ready )
+    {
+        for(i=NUMKEYWORDS-1;i>=0;i--)
+        {
+            h = namehash(keyw[i]);
+            keynext[i] = keyhash[h];
+            keyhash[h] = i+1;
+        }
+        ready = 1;
+    }
+    for(i=keyhash[namehash(name)];i;i=keynext[i-1])
+        if( strcmp(name,keyw[i-1]) == 0 )
+            return i-1;
+    return -1;
+}
+
+// the first label of that name, or labelcnt
+static int findlabel(const char *name)
+{
+    int i;
+
+    for(;labelshashed<labelcnt;labelshashed++)  // those that are new
+    {
+        short *p = &labelhash[namehash(label+(labelshashed * MAXLABELLEN))];
+
+        while( *p ) p = &labelnext[*p-1];
+        *p = labelshashed+1;
+        labelnext[labelshashed] = 0;
+    }
+    for(i=labelhash[namehash(name)];i;i=labelnext[i-1])
+        if( strcmp(name,label+((i-1) * MAXLABELLEN)) == 0 )
+            return i-1;
+    return labelcnt;
+}
+
 void getlabel(void)
 {
     int i;
@@ -362,11 +420,7 @@ int keyword(void)
     }
     buf[i] = 0;
 
-    for(i=0;i<NUMKEYWORDS;i++)
-        if( strcmp( buf,keyw[i]) == 0 )
-            return i;
-
-    return -1;
+    return findkeyword(buf);
 }
 
 int transword(void) //Returns its code #
@@ -389,15 +443,13 @@ int transword(void) //Returns its code #
     }
     buf[l] = 0;
 
-    for(i=0;i<NUMKEYWORDS;i++)
+    i = findkeyword(buf);
+    if( i >= 0 )
     {
-        if( strcmp( buf,keyw[i]) == 0 )
-        {
-            *scriptptr = i;
-            textptr += l;
-            scriptptr++;
-            return i;
-        }
+        *scriptptr = i;
+        textptr += l;
+        scriptptr++;
+        return i;
     }
 
     textptr += l;
@@ -439,33 +491,30 @@ int transnum(int type)
     }
     buf[l] = 0;
 
-    for(i=0;i<NUMKEYWORDS;i++)
-        if( strcmp( buf,keyw[i]) == 0 )
-        {
-            error++;
-            buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,buf);
-            textptr+=l;
-        }
-
-
-    for(i=0;i<labelcnt;i++)
+    if( findkeyword(buf) >= 0 )
     {
-        if( !Bstrcmp(buf,label+(i * MAXLABELLEN)) )
-        {
-            char el[64], gl[64];
+        error++;
+        buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,buf);
+        textptr+=l;
+    }
 
-            if (labeltype[i] & type) {
-                *(scriptptr++) = labelcode[i];
-                textptr += l;
-                return labeltype[i];
-            }
-            *(scriptptr++) = 0;
+
+    i = findlabel(buf);
+    if( i < labelcnt )
+    {
+        char el[64], gl[64];
+
+        if (labeltype[i] & type) {
+            *(scriptptr++) = labelcode[i];
             textptr += l;
-            translatelabeltype(type, el);
-            translatelabeltype(labeltype[i], gl);
-            buildprintf("  * WARNING!(L%d %s) Expected a '%s' label but found a '%s' label instead.\n",line_number,compilefile,el,gl);
-            return -1;  // valid label name, but wrong type
+            return labeltype[i];
         }
+        *(scriptptr++) = 0;
+        textptr += l;
+        translatelabeltype(type, el);
+        translatelabeltype(labeltype[i], gl);
+        buildprintf("  * WARNING!(L%d %s) Expected a '%s' label but found a '%s' label instead.\n",line_number,compilefile,el,gl);
+        return -1;  // valid label name, but wrong type
     }
 
     if( isdigit(*textptr) == 0 && *textptr != '-')
@@ -561,30 +610,26 @@ char parsecommand(void)
 
             getlabel();
 
-            for(i=0;i<NUMKEYWORDS;i++)
-                if( strcmp( label+(labelcnt * MAXLABELLEN),keyw[i]) == 0 )
+            if( findkeyword(label+(labelcnt * MAXLABELLEN)) >= 0 )
                 {
                     error++;
                     buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
                     return 0;
                 }
 
-            for(j=0;j<labelcnt;j++)
+            j = findlabel(label+(labelcnt * MAXLABELLEN));
+            if( j < labelcnt )
             {
-                if( !Bstrcmp(label+(j * MAXLABELLEN),label+(labelcnt * MAXLABELLEN)) )
-                {
-                    if (labeltype[j] & LABEL_STATE) {
-                        *scriptptr = labelcode[j];
-                        break;
-                    } else {
-                        char gl[64];
+                if (labeltype[j] & LABEL_STATE) {
+                    *scriptptr = labelcode[j];
+                } else {
+                    char gl[64];
 
-                        translatelabeltype(labeltype[j], gl);
-                        buildprintf("  * WARNING!(L%d %s) Expected a state label, found a %s instead. Neutering.\n",
-                            line_number,compilefile,gl);
-                        *(scriptptr-1) = 106;   // nullop
-                        return 0;
-                    }
+                    translatelabeltype(labeltype[j], gl);
+                    buildprintf("  * WARNING!(L%d %s) Expected a state label, found a %s instead. Neutering.\n",
+                        line_number,compilefile,gl);
+                    *(scriptptr-1) = 106;   // nullop
+                    return 0;
                 }
             }
 
@@ -629,22 +674,18 @@ char parsecommand(void)
             getlabel();
             // Check to see it's already defined
 
-            for(i=0;i<NUMKEYWORDS;i++)
-                if( strcmp( label+(labelcnt * MAXLABELLEN),keyw[i]) == 0 )
+            if( findkeyword(label+(labelcnt * MAXLABELLEN)) >= 0 )
                 {
                     error++;
                     buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
                     return 0;
                 }
 
-            for(i=0;i<labelcnt;i++)
+            i = findlabel(label+(labelcnt * MAXLABELLEN));
+            if( i < labelcnt )
             {
-                if( strcmp(label+(labelcnt * MAXLABELLEN),label+(i * MAXLABELLEN)) == 0 )
-                {
-                    warning++;
-                    buildprintf("  * WARNING.(L%d %s) Duplicate definition '%s' ignored.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
-                    break;
-                }
+                warning++;
+                buildprintf("  * WARNING.(L%d %s) Duplicate definition '%s' ignored.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
             }
 
             transnum(LABEL_DEFINE);
@@ -693,20 +734,18 @@ char parsecommand(void)
                 getlabel();
                 // Check to see it's already defined
 
-                for(i=0;i<NUMKEYWORDS;i++)
-                    if( strcmp( label+(labelcnt * MAXLABELLEN),keyw[i]) == 0 )
+                if( findkeyword(label+(labelcnt * MAXLABELLEN)) >= 0 )
                     {
                         error++;
                         buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
                         return 0;
                     }
 
-                for(i=0;i<labelcnt;i++)
-                    if( strcmp(label+(labelcnt * MAXLABELLEN),label+(i * MAXLABELLEN)) == 0 )
+                i = findlabel(label+(labelcnt * MAXLABELLEN));
+                if( i < labelcnt )
                     {
                         warning++;
                         buildprintf("  * WARNING.(L%d %s) Duplicate move '%s' ignored.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
-                        break;
                     }
                 if(i == labelcnt) {
                     labelcode[labelcnt] = encodescriptptr(scriptptr);
@@ -862,20 +901,18 @@ char parsecommand(void)
                 scriptptr--;
                 getlabel();
 
-                for(i=0;i<NUMKEYWORDS;i++)
-                    if( strcmp( label+(labelcnt * MAXLABELLEN),keyw[i]) == 0 )
+                if( findkeyword(label+(labelcnt * MAXLABELLEN)) >= 0 )
                     {
                         error++;
                         buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
                         return 0;
                     }
 
-                for(i=0;i<labelcnt;i++)
-                    if( strcmp(label+(labelcnt * MAXLABELLEN),label+(i * MAXLABELLEN)) == 0 )
+                i = findlabel(label+(labelcnt * MAXLABELLEN));
+                if( i < labelcnt )
                     {
                         warning++;
                         buildprintf("  * WARNING.(L%d %s) Duplicate ai '%s' ignored.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
-                        break;
                     }
 
                 if(i == labelcnt) {
@@ -921,20 +958,18 @@ char parsecommand(void)
                 getlabel();
                 // Check to see it's already defined
 
-                for(i=0;i<NUMKEYWORDS;i++)
-                    if( strcmp( label+(labelcnt * MAXLABELLEN),keyw[i]) == 0 )
+                if( findkeyword(label+(labelcnt * MAXLABELLEN)) >= 0 )
                     {
                         error++;
                         buildprintf("  * ERROR!(L%d %s) Symbol '%s' is a key word.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
                         return 0;
                     }
 
-                for(i=0;i<labelcnt;i++)
-                    if( strcmp(label+(labelcnt * MAXLABELLEN),label+(i * MAXLABELLEN)) == 0 )
+                i = findlabel(label+(labelcnt * MAXLABELLEN));
+                if( i < labelcnt )
                     {
                         warning++;
                         buildprintf("  * WARNING.(L%d %s) Duplicate action '%s' ignored.\n",line_number,compilefile,label+(labelcnt * MAXLABELLEN));
-                        break;
                     }
 
                 if(i == labelcnt) {
@@ -1681,6 +1716,8 @@ void loadefs(const char *filenam)
     clearbufbyte(script,sizeof(script),0l); // JBF 20040531: yes? no?
 
     labelcnt = 0;
+    labelshashed = 0;
+    clearbufbyte(labelhash,sizeof(labelhash),0l);
     scriptptr = script+1;
     warning = 0;
     error = 0;
