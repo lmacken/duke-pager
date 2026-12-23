@@ -20,6 +20,16 @@ void pager_setpalette(const unsigned char *rgbx, int stride)
 		pal16[i] = ((rgbx[0] & 0xf8) << 8) | ((rgbx[1] & 0xfc) << 3) | (rgbx[2] >> 3);
 }
 
+// A colour of the palette. On the Pager this is the DSP extension's indexed
+// load (lhx), which the compiler does not choose for this table by itself: a
+// pixel is a load, a shift, lhx and a store. lhx extends the sign, and only
+// the low 16 bits are stored. (As in the Doom port's pager_blit.h.)
+#ifdef __mips_dsp
+#define PAL16(p, i) ((uint16_t)__builtin_mips_lhx((void *)(p), (int)(i) << 1))
+#else
+#define PAL16(p, i) ((p)[i])
+#endif
+
 // Eight game columns at a time. A column read top to bottom touches a new
 // cache line for every pixel; eight neighbours share them, so this is one
 // miss for eight pixels where a column by itself would have one for each.
@@ -27,6 +37,7 @@ void pager_setpalette(const unsigned char *rgbx, int stride)
 
 void pager_blit(const unsigned char *src, int pitch, uint16_t *panel)
 {
+	const uint16_t *pal = pal16;
 	int x, y, i;
 
 	for (x = 0; x < PAGER_XDIM; x += STRIP) {
@@ -35,6 +46,6 @@ void pager_blit(const unsigned char *src, int pitch, uint16_t *panel)
 
 		for (y = 0; y < PAGER_YDIM; y++, s -= pitch, d++)
 			for (i = 0; i < STRIP; i++)
-				d[i * PANEL_W] = pal16[s[i]];
+				d[i * PANEL_W] = PAL16(pal, s[i]);
 	}
 }

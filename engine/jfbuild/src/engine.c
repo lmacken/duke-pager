@@ -433,6 +433,18 @@ static inline int msqrtasm(unsigned int c)
 
 static inline int krecipasm(int i)
 { // Ken did this
+#ifdef PAGER
+		// The float is there for its exponent and the first bits of its mantissa.
+		// The Pager has no floating point unit, and a sloped floor asks for every
+		// pixel. Up to 24 bits nothing is rounded, and counting the zeros in
+		// front says the same.
+	unsigned int a = (i < 0) ? 0u-(unsigned int)i : (unsigned int)i;
+	if (a-1 < 0xffffff)
+	{
+		int n = __builtin_clz(a);
+		return((reciptable[((a<<n)>>20)&2047]>>(31-n))^(i>>31));
+	}
+#endif
 	float f = (float)i; i = *(int *)&f;
 	return((reciptable[(i>>12)&2047]>>(((i-0x3f800000)>>23)&31))^(i>>31));
 }

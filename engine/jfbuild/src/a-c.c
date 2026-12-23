@@ -5,6 +5,9 @@
 // "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman
 // Ken Silverman's official web site: "http://www.advsys.net/ken"
 // See the included license file "BUILDLIC.TXT" for license info.
+//
+// This file has been modified from Ken Silverman's original release
+// in 2026 by Luke Macken, for the WiFi Pineapple Pager
 
 #include "a.h"
 
@@ -25,6 +28,10 @@ static int bpl, transmode = 0;
 static int glogx, glogy, gbxinc, gbyinc, gpinc;
 static unsigned char *gbuf, *gpal, *ghlinepal, *gtrans;
 
+	// The loops below work on copies of these. A byte stored through pp may be
+	// a byte of any of them, for all the compiler knows, so it would load each
+	// one again for every pixel.
+
 	//Global variable functions
 void setvlinebpl(int dabpl) { bpl = dabpl; }
 void fixtransluscence(void *datransoff) { gtrans = (unsigned char *)datransoff; }
@@ -39,16 +46,20 @@ void setpalookupaddress(void *paladdr) { ghlinepal = (unsigned char *)paladdr; }
 void setuphlineasm4(int bxinc, int byinc) { gbxinc = bxinc; gbyinc = byinc; }
 void hlineasm4(int cnt, int skiploadincs, int paloffs, unsigned int by, unsigned int bx, void *p)
 {
-	unsigned char *palptr, *pp;
+	const unsigned char *palptr, *buf = gbuf;
+	const int logy = glogy, shx = 32-glogx, shy = 32-glogy;
+	int bxinc, byinc;
+	unsigned char *pp;
 
 	palptr = &ghlinepal[paloffs];
 	pp = (unsigned char *)p;
 	if (!skiploadincs) { gbxinc = asm1; gbyinc = asm2; }
+	bxinc = gbxinc; byinc = gbyinc;
 	for(;cnt>=0;cnt--)
 	{
-		*pp = palptr[gbuf[((bx>>(32-glogx))<<glogy)+(by>>(32-glogy))]];
-		bx -= gbxinc;
-		by -= gbyinc;
+		*pp = palptr[buf[((bx>>shx)<<logy)+(by>>shy)]];
+		bx -= bxinc;
+		by -= byinc;
 		pp--;
 	}
 }
@@ -62,6 +73,9 @@ void setupslopevlin(int logylogx, void *bufplc, int pinc)
 }
 void slopevlin(void *p, int i, void *slopaloffs, int cnt, int bx, int by)
 {
+	const unsigned char *buf = gbuf;
+	const int logy = glogy, shx = 32-glogx, shy = 32-glogy, pinc = gpinc;
+	const int x3 = globalx3, y3 = globaly3;
 	intptr_t *slopalptr;
 	int bz, bzinc;
 	unsigned int u, v;
@@ -73,11 +87,11 @@ void slopevlin(void *p, int i, void *slopaloffs, int cnt, int bx, int by)
 	for(;cnt>0;cnt--)
 	{
 		i = krecip(bz>>6); bz += bzinc;
-		u = bx+globalx3*i;
-		v = by+globaly3*i;
-		*pp = *(unsigned char *)(slopalptr[0]+gbuf[((u>>(32-glogx))<<glogy)+(v>>(32-glogy))]);
+		u = bx+x3*i;
+		v = by+y3*i;
+		*pp = *(unsigned char *)(slopalptr[0]+buf[((u>>shx)<<logy)+(v>>shy)]);
 		slopalptr--;
-		pp += gpinc;
+		pp += pinc;
 	}
 }
 
@@ -86,15 +100,16 @@ void slopevlin(void *p, int i, void *slopaloffs, int cnt, int bx, int by)
 void setupvlineasm(int neglogy) { glogy = neglogy; }
 void vlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = (const unsigned char *)paloffs;
+	const int logy = glogy, pitch = bpl;
 	unsigned char *pp;
 
-	gbuf = (unsigned char *)bufplc;
-	gpal = (unsigned char *)paloffs;
 	pp = (unsigned char *)p;
 	for(;cnt>=0;cnt--)
 	{
-		*pp = gpal[gbuf[vplc>>glogy]];
-		pp += bpl;
+		*pp = pal[buf[vplc>>logy]];
+		pp += pitch;
 		vplc += vinc;
 	}
 }
@@ -102,15 +117,16 @@ void vlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufplc
 void setupmvlineasm(int neglogy) { glogy = neglogy; }
 void mvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = (const unsigned char *)paloffs;
+	const int logy = glogy, pitch = bpl;
 	unsigned char ch, *pp;
 
-	gbuf = (unsigned char *)bufplc;
-	gpal = (unsigned char *)paloffs;
 	pp = (unsigned char *)p;
 	for(;cnt>=0;cnt--)
 	{
-		ch = gbuf[vplc>>glogy]; if (ch != 255) *pp = gpal[ch];
-		pp += bpl;
+		ch = buf[vplc>>logy]; if (ch != 255) *pp = pal[ch];
+		pp += pitch;
 		vplc += vinc;
 	}
 }
@@ -118,18 +134,20 @@ void mvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufpl
 void setuptvlineasm(int neglogy) { glogy = neglogy; }
 void tvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = (const unsigned char *)paloffs;
+	const unsigned char *trans = gtrans;
+	const int logy = glogy, pitch = bpl;
 	unsigned char ch, *pp;
 
-	gbuf = (unsigned char *)bufplc;
-	gpal = (unsigned char *)paloffs;
 	pp = (unsigned char *)p;
 	if (transmode)
 	{
 		for(;cnt>=0;cnt--)
 		{
-			ch = gbuf[vplc>>glogy];
-			if (ch != 255) *pp = gtrans[(*pp)+(gpal[ch]<<8)];
-			pp += bpl;
+			ch = buf[vplc>>logy];
+			if (ch != 255) *pp = trans[(*pp)+(pal[ch]<<8)];
+			pp += pitch;
 			vplc += vinc;
 		}
 	}
@@ -137,9 +155,9 @@ void tvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufpl
 	{
 		for(;cnt>=0;cnt--)
 		{
-			ch = gbuf[vplc>>glogy];
-			if (ch != 255) *pp = gtrans[((*pp)<<8)+gpal[ch]];
-			pp += bpl;
+			ch = buf[vplc>>logy];
+			if (ch != 255) *pp = trans[((*pp)<<8)+pal[ch]];
+			pp += pitch;
 			vplc += vinc;
 		}
 	}
@@ -149,18 +167,19 @@ void tvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufpl
 void msethlineshift(int logx, int logy) { glogx = logx; glogy = logy; }
 void mhline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int by, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = (const unsigned char *)asm3;
+	const int logy = glogy, shx = 32-glogx, shy = 32-glogy, xinc = asm1, yinc = asm2;
 	unsigned char ch, *pp;
 	(void)junk;
 
-	gbuf = (unsigned char *)bufplc;
-	gpal = (unsigned char *)asm3;
 	pp = (unsigned char *)p;
 	for(cntup16>>=16;cntup16>0;cntup16--)
 	{
-		ch = gbuf[((bx>>(32-glogx))<<glogy)+(by>>(32-glogy))];
-		if (ch != 255) *pp = gpal[ch];
-		bx += asm1;
-		by += asm2;
+		ch = buf[((bx>>shx)<<logy)+(by>>shy)];
+		if (ch != 255) *pp = pal[ch];
+		bx += xinc;
+		by += yinc;
 		pp++;
 	}
 }
@@ -168,20 +187,22 @@ void mhline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int b
 void tsethlineshift(int logx, int logy) { glogx = logx; glogy = logy; }
 void thline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int by, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = (const unsigned char *)asm3;
+	const unsigned char *trans = gtrans;
+	const int logy = glogy, shx = 32-glogx, shy = 32-glogy, xinc = asm1, yinc = asm2;
 	unsigned char ch, *pp;
 	(void)junk;
 
-	gbuf = (unsigned char *)bufplc;
-	gpal = (unsigned char *)asm3;
 	pp = (unsigned char *)p;
 	if (transmode)
 	{
 		for(cntup16>>=16;cntup16>0;cntup16--)
 		{
-			ch = gbuf[((bx>>(32-glogx))<<glogy)+(by>>(32-glogy))];
-			if (ch != 255) *pp = gtrans[(*pp)+(gpal[ch]<<8)];
-			bx += asm1;
-			by += asm2;
+			ch = buf[((bx>>shx)<<logy)+(by>>shy)];
+			if (ch != 255) *pp = trans[(*pp)+(pal[ch]<<8)];
+			bx += xinc;
+			by += yinc;
 			pp++;
 		}
 	}
@@ -189,10 +210,10 @@ void thline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int b
 	{
 		for(cntup16>>=16;cntup16>0;cntup16--)
 		{
-			ch = gbuf[((bx>>(32-glogx))<<glogy)+(by>>(32-glogy))];
-			if (ch != 255) *pp = gtrans[((*pp)<<8)+gpal[ch]];
-			bx += asm1;
-			by += asm2;
+			ch = buf[((bx>>shx)<<logy)+(by>>shy)];
+			if (ch != 255) *pp = trans[((*pp)<<8)+pal[ch]];
+			bx += xinc;
+			by += yinc;
 			pp++;
 		}
 	}
@@ -209,16 +230,18 @@ void setupspritevline(void *paloffs, int bxinc, int byinc, int ysiz)
 }
 void spritevline(int bx, int by, int cnt, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = gpal;
+	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char *pp;
 
-	gbuf = (unsigned char *)bufplc;
 	pp = (unsigned char *)p;
 	for(;cnt>1;cnt--)
 	{
-		*pp = gpal[gbuf[(bx>>16)*glogy+(by>>16)]];
-		bx += gbxinc;
-		by += gbyinc;
-		pp += bpl;
+		*pp = pal[buf[(bx>>16)*ysiz+(by>>16)]];
+		bx += xinc;
+		by += yinc;
+		pp += pitch;
 	}
 }
 
@@ -232,17 +255,19 @@ void msetupspritevline(void *paloffs, int bxinc, int byinc, int ysiz)
 }
 void mspritevline(int bx, int by, int cnt, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = gpal;
+	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char ch, *pp;
 
-	gbuf = (unsigned char *)bufplc;
 	pp = (unsigned char *)p;
 	for(;cnt>1;cnt--)
 	{
-		ch = gbuf[(bx>>16)*glogy+(by>>16)];
-		if (ch != 255) *pp = gpal[ch];
-		bx += gbxinc;
-		by += gbyinc;
-		pp += bpl;
+		ch = buf[(bx>>16)*ysiz+(by>>16)];
+		if (ch != 255) *pp = pal[ch];
+		bx += xinc;
+		by += yinc;
+		pp += pitch;
 	}
 }
 
@@ -255,30 +280,33 @@ void tsetupspritevline(void *paloffs, int bxinc, int byinc, int ysiz)
 }
 void tspritevline(int bx, int by, int cnt, void *bufplc, void *p)
 {
+	const unsigned char *buf = (const unsigned char *)bufplc;
+	const unsigned char *pal = gpal;
+	const unsigned char *trans = gtrans;
+	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char ch, *pp;
 
-	gbuf = (unsigned char *)bufplc;
 	pp = (unsigned char *)p;
 	if (transmode)
 	{
 		for(;cnt>1;cnt--)
 		{
-			ch = gbuf[(bx>>16)*glogy+(by>>16)];
-			if (ch != 255) *pp = gtrans[(*pp)+(gpal[ch]<<8)];
-			bx += gbxinc;
-			by += gbyinc;
-			pp += bpl;
+			ch = buf[(bx>>16)*ysiz+(by>>16)];
+			if (ch != 255) *pp = trans[(*pp)+(pal[ch]<<8)];
+			bx += xinc;
+			by += yinc;
+			pp += pitch;
 		}
 	}
 	else
 	{
 		for(;cnt>1;cnt--)
 		{
-			ch = gbuf[(bx>>16)*glogy+(by>>16)];
-			if (ch != 255) *pp = gtrans[((*pp)<<8)+gpal[ch]];
-			bx += gbxinc;
-			by += gbyinc;
-			pp += bpl;
+			ch = buf[(bx>>16)*ysiz+(by>>16)];
+			if (ch != 255) *pp = trans[((*pp)<<8)+pal[ch]];
+			bx += xinc;
+			by += yinc;
+			pp += pitch;
 		}
 	}
 }
