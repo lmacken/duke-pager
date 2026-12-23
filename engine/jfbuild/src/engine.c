@@ -4,6 +4,7 @@
 //
 // This file has been modified from Ken Silverman's original release
 // by Jonathon Fowler (jf@jonof.id.au)
+// and in 2026 by Luke Macken, for the WiFi Pineapple Pager
 
 
 #define ENGINE

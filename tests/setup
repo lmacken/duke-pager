@@ -1,0 +1,37 @@
+#!/bin/bash
+# setup - what tests/run needs besides the game's data, on an Ubuntu or
+# Debian machine: the OpenWrt SDK of the Pager's firmware (in
+# build/openwrt-sdk) and a qemu that can load plugins (in build/qemu), which
+# the ones that distributions package cannot always.
+#
+# Needs: git, gcc, make, python3 with venv, ninja, pkg-config, libglib2.0-dev,
+# flex, bison, zstd, and podman (or docker) for the SDK, which comes out of
+# OpenWrt's own image. PAGER_SDK and QEMU_MIPSEL point tests/run at ones that
+# are there already; setup leaves those alone.
+set -e
+R=$(cd "$(dirname "$0")/.." && pwd)
+B=$R/build
+mkdir -p "$B"
+
+if [ -z "$PAGER_SDK" ] && ! ls -d "$B"/openwrt-sdk/staging_dir/toolchain-* >/dev/null 2>&1; then
+    BOX=$(command -v podman || command -v docker)
+    mkdir -p "$B/openwrt-sdk"
+    "$BOX" run --rm --user 0 -v "$B/openwrt-sdk:/out" \
+        docker.io/openwrt/sdk:ramips-mt76x8-24.10.0 sh -c 'cp -a /builder/. /out/'
+fi
+
+if [ -z "$QEMU_MIPSEL" ] && [ ! -x "$B/qemu/bin/qemu-mipsel" ]; then
+    S=$B/qemu-src
+    [ -d "$S" ] || git clone -q --depth 1 -b v7.2.22 https://gitlab.com/qemu-project/qemu.git "$S"
+    git -C "$S" submodule --quiet update --init --depth 1 \
+        ui/keycodemapdb tests/fp/berkeley-softfloat-3 tests/fp/berkeley-testfloat-3
+    mkdir -p "$B/qemu-build"
+    cd "$B/qemu-build"
+    "$S/configure" --prefix="$B/qemu" --target-list=mipsel-linux-user --enable-plugins \
+        --disable-system --disable-docs --disable-tools --disable-werror \
+        --with-git-submodules=ignore >configure.log
+    ninja >ninja.log
+    ninja install >install.log
+    install -D "$S/include/qemu/qemu-plugin.h" "$B/qemu/include/qemu-plugin.h"
+fi
+echo "ready: tests/run"

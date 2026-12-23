@@ -1,0 +1,252 @@
+"""harness.py - builds the game, runs it in the emulator, judges what it said.
+
+What a run says is in lines the headless backend prints (see
+engine/pager/pager_headless.c): "hash FRAME TIC STATE PANEL", "state FRAME
+key=value ...", "end FRAME ...". A case (cases.py) is a command line and what
+has to be true of the result.
+"""
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parent
+ENGINE = ROOT / "engine"
+WORK = ROOT / "build/tests"
+GOLDEN = TESTS / "golden"
+
+GRP_SIZE = 11035779
+GRP_SHA256 = "f943d0c2e2a0803a644a2107c81ea897dec87596d9dd1a6a432131ad6f5818d6"
+
+CPU_HZ = 580e6
+CPI = 1.25              # cycles an instruction, when it hits the caches
+MISS = 60               # cycles a miss
+# What a frame of the Doom port takes on a Pager against what this model says
+# of the same frame (its perf-direct-cache and perf-cache cases, DEMO3 without
+# sound): 7.96 ms for 4.605, 9.51 for 5.885. The worse of the two.
+DEVICE_PER_MODEL = 7.96 / 4.605
+PANEL_MS = 40.0         # a whole picture over the SPI bus, measured there too
+
+
+class Missing(Exception):
+    """Something the tests need is not on this machine."""
+
+
+# ---- what is needed --------------------------------------------------------------
+
+def find_grp():
+    for p in (os.environ.get("DUKE_GRP"), ROOT / "data/DUKE3D.GRP"):
+        if p and Path(p).is_file():
+            p = Path(p).resolve()
+            if p.stat().st_size != GRP_SIZE or \
+                    hashlib.sha256(p.read_bytes()).hexdigest() != GRP_SHA256:
+                raise Missing(f"{p} is not the shareware game, version 1.3D")
+            return p
+    raise Missing("the shareware DUKE3D.GRP: tools/get-shareware puts it in data/")
+
+
+def find_cross():
+    sdk = Path(os.environ.get("PAGER_SDK", ROOT / "build/openwrt-sdk"))
+    for d in sorted(sdk.glob("staging_dir/toolchain-mipsel_24kc_*/bin")):
+        if (d / "mipsel-openwrt-linux-musl-gcc").exists():
+            os.environ["STAGING_DIR"] = str(sdk / "staging_dir")
+            return f"{d}/mipsel-openwrt-linux-musl-"
+    raise Missing("the OpenWrt SDK (ramips/mt76x8, 24.10): PAGER_SDK=, or build/openwrt-sdk")
+
+
+def find_qemu():
+    for p in (os.environ.get("QEMU_MIPSEL"), ROOT / "build/qemu/bin/qemu-mipsel",
+              shutil.which("qemu-mipsel"), "/opt/qemu/bin/qemu-mipsel"):
+        if p and Path(p).exists():
+            r = subprocess.run([str(p), "--help"], capture_output=True, text=True)
+            if "-plugin" in r.stdout:
+                return str(p)
+    raise Missing("qemu-mipsel, built with plugins: QEMU_MIPSEL=, or tests/setup")
+
+
+def build(cross, only=()):
+    """Everything at once; returns what failed."""
+    j = f"-j{os.cpu_count()}"
+    mk = ["make", "-s", j, "-C", str(ENGINE), "-f", "Makefile.pager"]
+    todo = {"headless": mk + [f"CROSS={cross}", "HEADLESS=1"],
+            "pager": mk + [f"CROSS={cross}"],
+            "host": mk + ["HOST=1"],
+            "asan": mk + ["HOST=1", "SANITIZE=address,undefined"]}
+    failed = {}
+    WORK.mkdir(parents=True, exist_ok=True)
+    for name, cmd in todo.items():
+        if only and name not in only:
+            continue
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode:
+            failed[name] = r.stderr
+    qemu_inc = Path(find_qemu()).parent.parent / "include"
+    so = WORK / "insncount.so"
+    src = TESTS / "emu/insncount.c"
+    if not so.exists() or so.stat().st_mtime < src.stat().st_mtime:
+        r = subprocess.run(["gcc", "-O2", "-shared", "-fPIC", f"-I{qemu_inc}",
+                            "-o", str(so), str(src)], capture_output=True, text=True)
+        if r.returncode:
+            failed["insncount"] = r.stderr
+    return failed
+
+
+# ---- a run ------------------------------------------------------------------------
+
+class Run:
+    """What came out of one start of the game."""
+
+    def __init__(self, dir, code, out, seconds):
+        self.dir, self.code, self.out, self.seconds = dir, code, out, seconds
+        self.states, self.hashes, self.end = {}, [], None
+        for line in out.splitlines():
+            p = line.split()
+            if len(p) > 2 and p[0] in ("state", "end") and p[1].isdigit():
+                s = dict(kv.split("=", 1) for kv in p[2:] if "=" in kv)
+                s = {k: int(v) if re.fullmatch(r"-?\d+", v) else v for k, v in s.items()}
+                if p[0] == "state":
+                    self.states[int(p[1])] = s
+                else:
+                    self.end = s
+                    self.end["frame"] = int(p[1])
+            elif len(p) == 5 and p[0] == "hash":
+                self.hashes.append(line)
+
+    def at(self, frame):
+        """The state at a frame, or the last one before it."""
+        return self.states[max(f for f in self.states if f <= frame)]
+
+    def frames(self):
+        """(instructions, data misses, instruction misses) for each frame."""
+        rows, start = [], None
+        for line in (self.dir / "insns.txt").read_text().splitlines():
+            p = line.split()
+            if p[0] != "m":
+                continue
+            v = [int(x) for x in p[2:]]
+            if p[1] == "1":
+                start = v
+            elif p[1] == "2" and start:
+                rows.append((v[0], [b - a for a, b in zip(start[1:], v[1:])]))
+        return rows
+
+    def wav(self):
+        d = (self.dir / "sound.wav").read_bytes()
+        return struct.unpack(f"<{(len(d) - 44) // 2}h", d[44:])
+
+
+def model_ms(insns, dmiss, imiss):
+    return (insns * CPI + (dmiss + imiss) * MISS) / CPU_HZ * 1000
+
+
+class Lab:
+    def __init__(self, grp, qemu, log=None):
+        self.grp, self.qemu = grp, qemu
+
+    def run(self, name, args, where="headless", count=None, timeout=100, setup=None, keep=False):
+        d = WORK / "run" / name / where
+        if d.exists() and not keep:
+            shutil.rmtree(d)
+        d.mkdir(parents=True, exist_ok=True)
+        if not (d / "DUKE3D.GRP").exists():
+            (d / "DUKE3D.GRP").symlink_to(self.grp)
+        if setup:
+            setup(d)
+        exe = str(ENGINE / "build" / where / "duke3d")
+        env = dict(os.environ)
+        argv = [exe]
+        if where in ("headless", "pager"):
+            argv = [self.qemu, "-cpu", "24KEc"]
+            if count is not None:
+                argv += ["-plugin", f"{WORK}/insncount.so,out={d}/insns.txt" +
+                         (",cache=1" if count == "cache" else "")]
+                args = args + ["--marks"]
+            argv.append(exe)
+        elif where == "asan":
+            env["ASAN_OPTIONS"] = "detect_leaks=0:halt_on_error=0"
+            env["UBSAN_OPTIONS"] = "print_stacktrace=1"
+        t = time.time()
+        try:
+            r = subprocess.run(argv + args, cwd=d, env=env, timeout=timeout,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            code, out = r.returncode, r.stdout
+        except subprocess.TimeoutExpired as e:
+            code, out = "timeout", e.stdout or b""
+        out = out.decode("latin-1")
+        (d / "log").write_text(out)
+        return Run(d, code, out, time.time() - t)
+
+
+# ---- golden -------------------------------------------------------------------------
+
+class Golden:
+    """What earlier runs said: text files, and numbers in metrics.json."""
+
+    def __init__(self, bless):
+        self.bless = bless
+        self.metrics_file = GOLDEN / "metrics.json"
+        self.metrics = json.loads(self.metrics_file.read_text()) \
+            if self.metrics_file.exists() else {}
+
+    def text(self, name, got):
+        f = GOLDEN / f"{name}.txt"
+        got = "\n".join(got) + "\n"
+        if self.bless:
+            f.write_text(got)
+            return []
+        if not f.exists():
+            return [f"no golden/{f.name}: look at the result, then --bless"]
+        want = f.read_text().splitlines()
+        got = got.splitlines()
+        if want == got:
+            return []
+        for w, g in zip(want, got):
+            if w != g:
+                what = "the state of the game" if w.split()[3:4] != g.split()[3:4] else "the picture"
+                return [f"{what} is not what it was, first at frame {w.split()[1]}: "
+                        f"{w!r} is now {g!r}"]
+        return [f"{len(got)} lines where there were {len(want)}"]
+
+    def metric(self, name, got, tolerance):
+        if self.bless:
+            self.metrics[name] = got
+            return []
+        if name not in self.metrics:
+            return [f"no {name} in golden/metrics.json: --bless"]
+        want = self.metrics[name]
+        if abs(got - want) > abs(want) * tolerance:
+            return [f"{name}: {got} was {want} ({(got / want - 1) * 100:+.1f}%, "
+                    f"allowed {tolerance * 100:.1f}%)"]
+        return []
+
+    def save(self):
+        if self.bless:
+            self.metrics_file.write_text(json.dumps(self.metrics, indent=1, sort_keys=True) + "\n")
+
+
+# ---- running cases ----------------------------------------------------------------------
+
+def run_cases(cases, lab, golden, jobs):
+    """Yields (case, problems, notes, seconds) as each one is done."""
+    def one(case):
+        t = time.time()
+        notes = []
+        try:
+            problems = case.func(lab, golden, notes) or []
+        except Exception as e:      # a broken test is a failed test
+            problems = [f"{type(e).__name__}: {e}"]
+        return case, problems, notes, time.time() - t
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        # the long ones first, so that they do not end up alone
+        futures = [pool.submit(one, c) for c in sorted(cases, key=lambda c: -c.cost)]
+        for f in concurrent.futures.as_completed(futures):
+            yield f.result()

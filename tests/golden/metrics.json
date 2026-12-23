@@ -1,0 +1,11 @@
+{
+ "perf-1.insns": 3923408,
+ "perf-1.model_ms": 11.978,
+ "perf-3.insns": 4190246,
+ "perf-3.model_ms": 12.716,
+ "perf-4.insns": 4293898,
+ "perf-4.model_ms": 13.223,
+ "perf-5.insns": 4234741,
+ "perf-5.model_ms": 12.52,
+ "sound-shots.rms": 8224
+}

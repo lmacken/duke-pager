@@ -1,0 +1,63 @@
+# The tests
+
+`tests/run` answers one question without a Pager: does Duke still work? It
+builds the game four ways, runs it in an emulator of the Pager's processor and
+compares what comes out with what came out before. It takes about a minute and
+a half on four cores.
+
+    tools/get-shareware     # once: the shareware game, into data/
+    tests/setup             # once: the SDK and a qemu with plugins, into build/
+    tests/run               # everything
+    tests/run -k perf       # some of it; -l lists the cases
+    tests/run --bless       # what comes out now is right from now on
+
+It ends with status 0 when every case passed, 1 when some did not, and 2 when
+the tests could not run at all, for want of the game's data, the SDK or the
+emulator. That is not a pass.
+
+## How a run works
+
+The game is built with a second backend, `engine/pager/pager_headless.c`, in
+place of the Pager's hardware. It has no panel, buttons or buzzer, and a clock
+of its own on which every frame takes 40 ms. So a run is the same run every
+time and everywhere, however slow the emulator is. Buttons are pressed by frame
+number, and go through the same code as the Pager's do. What the panel would
+have been sent can be written out as a picture; what the buzzer would have been
+sent, as a WAV.
+
+The pictures and sounds of the last run are in `build/tests/run/CASE/`. The
+golden files hold hashes only: of the state of the game (every sprite, sector,
+wall and the player) and of the panel's image. No artwork of the game is in
+this repository.
+
+## What is tested
+
+| Cases | |
+|---|---|
+| `boot-*` | it starts, shows the title, the menu and E1L1; two runs are the same; the Pager's processor draws and plays exactly what a PC does |
+| `menu-*` | new game, back out, quit, with the Pager's buttons |
+| `play-*` | walking, sidestepping, jumping, crouching, firing, changing weapons, a door, saving and loading, getting hurt, recording a demo and playing it back |
+| `level-1` to `6` | each shareware level on the hardest skill: a look into every sector, two ways |
+| `monkey-1` to `6` | two minutes of random buttons in each level |
+| `sound-shots` | shots are heard, in the band the buzzer can play, and do not clip |
+| `perf-*` | what a frame costs over all sectors of four levels, and the frame rate that makes |
+| `device` | the program that goes on the Pager, with a file for a panel and a pipe for buttons |
+| `payload*` | the payload script, against stand-ins for the Pager's commands |
+| `asan-*` | everything above that is played, once more on this machine under the address and undefined behaviour sanitizers |
+
+## The frame rate is an estimate
+
+`perf` counts the instructions of every frame and models the processor's
+caches (`emu/insncount.c`). Those counts are exact and repeat to the last digit,
+and a change of 1% in them fails the case. The time made from them is not: it is
+that model's, times 1.73, which is how much longer a frame of the Doom port took
+on a real Pager than the same model said. Duke is not Doom, and this has not
+been checked on a Pager. What the panel can take, about 25 pictures a second,
+was measured there with Doom.
+
+## What it does not test
+
+The panel, the buttons, the buzzer and the motor themselves: `pager_device.c`
+runs here, but against files. How it sounds. How long loading from the Pager's
+flash takes. Multiplayer, which the build leaves out, and music, which the port
+does not have.

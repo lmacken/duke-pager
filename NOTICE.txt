@@ -1,0 +1,14 @@
+Duke Nukem 3D for the Hak5 WiFi Pineapple Pager
+
+Duke Nukem 3D is copyright (c) 1996, 2003 3D Realms Entertainment. The game's
+source code was released under the GNU General Public License, version 2 or
+later (GPL.TXT). Duke Nukem is a trademark of its owner, who has nothing to do
+with this port. The game's data is not part of it.
+
+This is JFDuke3D by Jonathon Fowler (http://www.jonof.id.au), changed for the
+Pager in 2026 by Luke Macken, on
+  "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman
+  Ken Silverman's official web site: "http://www.advsys.net/ken"
+  See the included license file "BUILDLIC.TXT" for license info.
+which may be passed on over the internet, free of charge, and in no other way;
+and on JFMACT and JFAudioLib (GPL, version 2 or later).

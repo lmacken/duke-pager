@@ -17,7 +17,7 @@
 //
 //   --fpslog FILE     once a second: frames made and shown, and what they took
 //   --nocap           do not wait for the panel (to measure the game alone)
-//   --snddrive PCT    how hard sounds go into the clipper (default 600)
+//   --snddrive PCT    how hard sounds go into the clipper (default 300)
 //   --fb, --input, --pcm, --vibrator PATH    other devices than the Pager's.
 //                     --fb takes a file and --input a pipe: the tests run
 //                     this backend that way

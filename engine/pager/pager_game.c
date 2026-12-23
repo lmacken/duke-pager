@@ -83,18 +83,40 @@ uint32_t pager_state_hash(void)
 	return hash;
 }
 
+// How many ceilings and floors are not where they were when first asked:
+// doors that have been opened, lifts under way.
+static int moved_sectors(void)
+{
+	static int *was, was_n, was_level;
+	int i, n = 0, level = ud.volume_number * 100 + ud.level_number + 1;
+
+	if (!(ps[myconnectindex].gm & MODE_GAME)) return 0;
+	if (was_n != numsectors || was_level != level) {
+		was = realloc(was, numsectors * 2 * sizeof(int));
+		was_n = numsectors;
+		was_level = level;
+		for (i = 0; i < numsectors; i++) {
+			was[i * 2] = sector[i].floorz;
+			was[i * 2 + 1] = sector[i].ceilingz;
+		}
+	}
+	for (i = 0; i < numsectors; i++)
+		n += was[i * 2] != sector[i].floorz || was[i * 2 + 1] != sector[i].ceilingz;
+	return n;
+}
+
 void pager_state_line(char *buf, int size)
 {
 	struct player_struct *p = &ps[myconnectindex];
 	int health = p->i >= 0 && p->i < MAXSPRITES ? sprite[p->i].extra : 0;
 
 	snprintf(buf, size, "tics=%d gm=%d menu=%d level=E%dL%d x=%d y=%d z=%d ang=%d sect=%d "
-		"health=%d weapon=%d ammo=%d kills=%d jump=%d eye=%d",
+		"health=%d weapon=%d ammo=%d kills=%d jump=%d eye=%d moving=%d doors=%d",
 		pager_tics, p->gm, (p->gm & MODE_MENU) ? current_menu : -1,
 		ud.volume_number + 1, ud.level_number + 1,
 		p->posx, p->posy, p->posz, p->ang, p->cursectnum, health,
 		p->curr_weapon, p->ammo_amount[p->curr_weapon], p->actors_killed,
-		p->jumping_counter, p->truefz - p->posz);
+		p->jumping_counter, p->truefz - p->posz, animatecnt, moved_sectors());
 }
 
 int pager_visit(int n, int way)

@@ -12,6 +12,7 @@
 //   --monkey SEED       press buttons at random, the same ones for a seed
 //   --sweep WAYS        look into every sector of the level from its middle,
 //                       WAYS ways round, for two frames each, and stop
+//   --place SECTOR,WAY  start in the middle of that sector (WAY 0-3)
 //   --dump F,..         write what the panel is sent as DIR/frame-F.ppm, turned
 //                       the way it is looked at
 //   --dumpdir DIR       (default .)
@@ -55,6 +56,7 @@ static int opt_frames = -1, opt_hash, opt_state, opt_marks, opt_vibrate;
 static int opt_frametime = 40000;
 static unsigned opt_monkey;
 static int opt_sweep;
+static const char *opt_place;
 static const char *opt_dumpdir = ".";
 static const char *opt_sndout;
 
@@ -146,6 +148,7 @@ int backend_args(int argc, char **argv)
 		else if (!strcmp(a, "--buttons")) add_events(strdup(v), 1);
 		else if (!strcmp(a, "--monkey")) opt_monkey = atoi(v);
 		else if (!strcmp(a, "--sweep")) opt_sweep = atoi(v);
+		else if (!strcmp(a, "--place")) opt_place = v;
 		else if (!strcmp(a, "--hash")) opt_hash = atoi(v);
 		else if (!strcmp(a, "--state")) opt_state = atoi(v);
 		else if (!strcmp(a, "--dumpdir")) opt_dumpdir = v;
@@ -234,12 +237,37 @@ void backend_exit(void)
 	fflush(stdout);
 }
 
+static void next_frame(void)
+{
+	char line[512];
+
+	frames++;
+	polls = 0;
+	if (opt_frames >= 0 && frames >= opt_frames) {
+		pager_state_line(line, sizeof(line));
+		printf("end %d %s\n", frames, line);
+		exit(0);
+	}
+}
+
 uint64_t backend_usec(void)
 {
-	// The game sometimes waits for the clock without showing anything. Time
-	// has to pass then too, but not while it is only busy with a frame.
-	if (++polls > 20000 && polls % 100 == 0)
+	// The game sometimes waits, for the clock or a key or for the end of a
+	// sound, without showing anything. Time has to pass then too, but not
+	// while it is only busy with a frame. The panel goes on showing what it
+	// did, and that counts as frames.
+	static int idle;
+
+	if (++polls > 20000 && polls % 100 == 0) {
 		vclock += 1000;
+		sound_advance(1000);
+		if ((idle += 1000) >= opt_frametime) {
+			unsigned p = polls;
+			idle = 0;
+			next_frame();
+			polls = p;
+		}
+	}
 	return vclock;
 }
 
@@ -347,14 +375,8 @@ void backend_present(void)
 	for (i = 0; i < ndumps; i++)
 		if (dumps[i] == frames)
 			dump();
-	frames++;
 	vclock += opt_frametime;
-	polls = 0;
-	if (opt_frames >= 0 && frames >= opt_frames) {
-		pager_state_line(line, sizeof(line));
-		printf("end %d %s\n", frames, line);
-		exit(0);
-	}
+	next_frame();
 	mark(MARK_START);
 }
 
@@ -382,8 +404,15 @@ static void sweep(void)
 
 void backend_tic(void)
 {
+	int sector, way;
+
 	if (opt_sweep)
 		sweep();
+	if (opt_place && !pager_in_menu() && pager_tics >= 30) {
+		if (sscanf(opt_place, "%d,%d", &sector, &way) != 2 || pager_visit(sector, way) != 1)
+			die("cannot stand there", opt_place);
+		opt_place = NULL;
+	}
 }
 
 void backend_vibrate(int ms)

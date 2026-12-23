@@ -1,0 +1,28 @@
+#!/bin/bash
+# package - build the game for the Pager and make the zip to put on it:
+# build/duke3d-pager.zip, the folder duke3d/ for /root/payloads/user/games.
+# The game's data is not in it (tools/get-shareware, and the README).
+set -e
+R=$(cd "$(dirname "$0")/.." && pwd)
+SDK=${PAGER_SDK:-$R/build/openwrt-sdk}
+CROSS=$(echo "$SDK"/staging_dir/toolchain-mipsel_24kc_*/bin)/mipsel-openwrt-linux-musl-
+[ -x "${CROSS}gcc" ] || { echo "package: no OpenWrt SDK in $SDK (PAGER_SDK=)" >&2; exit 1; }
+export STAGING_DIR="$SDK/staging_dir"
+
+make -s -j"$(nproc)" -C "$R/engine" -f Makefile.pager CROSS="$CROSS"
+D=$R/build/package/duke3d
+mkdir -p "$D"
+"${CROSS}strip" -o "$D/duke3d" "$R/engine/build/pager/duke3d"
+cp "$R/payloads/user/games/duke3d/payload.sh" "$D/"
+cp "$R/engine/GPL.TXT" "$D/GPL.TXT"
+cp "$R/engine/jfbuild/buildlic.txt" "$D/BUILDLIC.TXT"
+cp "$R/NOTICE.txt" "$D/"
+chmod +x "$D/duke3d" "$D/payload.sh"
+python3 - "$R/build/package" "$R/build/duke3d-pager.zip" <<'P'
+import os, sys, zipfile
+root, out = sys.argv[1:]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for n in ("payload.sh", "duke3d", "NOTICE.txt", "GPL.TXT", "BUILDLIC.TXT"):
+        z.write(f"{root}/duke3d/{n}", f"duke3d/{n}")
+P
+ls -l "$R/build/duke3d-pager.zip"

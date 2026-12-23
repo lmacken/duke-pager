@@ -1,0 +1,28 @@
+#!/bin/bash
+# get-shareware - the shareware episode of Duke Nukem 3D, version 1.3D, into
+# data/ (or the directory given), for the tests and for the Pager.
+#
+# The game's files are not in this repository. Their licence (LICENSE.TXT,
+# fetched along with the game) lets anybody pass the shareware release on
+# free of charge, but whole and unchanged, and one file of it is all that is
+# needed here. This gets that file from a public copy and makes sure that it
+# is the original.
+set -e
+FROM=https://raw.githubusercontent.com/DigitalCyberSoft/eduke32-wasm/6fef34c698c40706e88e025f3abcbecf8f00bfc5/assets/shareware
+SUM=f943d0c2e2a0803a644a2107c81ea897dec87596d9dd1a6a432131ad6f5818d6
+TO=${1:-$(cd "$(dirname "$0")/.." && pwd)/data}
+
+mkdir -p "$TO"
+cd "$TO"
+if echo "$SUM  DUKE3D.GRP" | sha256sum -c --quiet >/dev/null 2>&1; then
+    echo "$TO/DUKE3D.GRP is here already"
+    exit 0
+fi
+curl -fsSL -o DUKE3D.GRP.part "$FROM/DUKE3D.GRP"
+if ! echo "$SUM  DUKE3D.GRP.part" | sha256sum -c --quiet; then
+    echo "get-shareware: what came is not the shareware game" >&2
+    exit 1
+fi
+curl -fsSL -o LICENSE.TXT "$FROM/LICENSE.TXT"
+mv DUKE3D.GRP.part DUKE3D.GRP
+echo "$TO/DUKE3D.GRP"

@@ -1,0 +1,124 @@
+#!/bin/bash
+# Title: Duke Nukem 3D
+# Description: Duke Nukem 3D for the Pager
+# Author: @lmacken
+# Version: 0.1
+# Category: Games
+
+# A prototype. It needs the game's data beside it: DUKE3D.GRP, of the
+# shareware release or of a full game.
+#   scp DUKE3D.GRP root@172.16.52.1:/root/payloads/user/games/duke3d/
+# Settings, saved games and demos are kept here too.
+#
+#   D-pad                walk and turn
+#   Red                  fire
+#   Green                open, press
+#   Green + left/right   sidestep
+#   Green + up           jump
+#   Green + down         crouch; again to stand up
+#   Power                next weapon
+#   Power, held          use the chosen item (medkit)
+#   Green + Power        save, Red + Power load
+#   Red + Green          menu, and in it Quit Game
+
+PAYLOAD_DIR="/root/payloads/user/games/duke3d"
+[ -n "$_PAYLOAD_HOME" ] && [ -f "$_PAYLOAD_HOME/duke3d" ] && PAYLOAD_DIR="$_PAYLOAD_HOME"
+GAME_LOG="${TMPDIR:-/tmp}/duke3d.log"
+ENGINE="$PAYLOAD_DIR/duke3d"
+
+# The Pager's own program is stopped for the game. (On newer firmware it can
+# lend its screen instead, but goes on dimming it: see the Doom payload.)
+: "${TAKEOVER:=service}"
+
+fail() {
+    LOG red "ERROR: $1"
+    command -v ERROR_DIALOG >/dev/null 2>&1 && ERROR_DIALOG "Duke: $1" >/dev/null 2>&1
+    exit 1
+}
+
+cd "$PAYLOAD_DIR" || fail "$PAYLOAD_DIR not found"
+[ -f "$ENGINE" ] || fail "the program duke3d not found"
+chmod +x "$ENGINE"
+# (whatever case its name is in: the game looks for this one)
+if [ ! -f DUKE3D.GRP ]; then
+    for F in [dD][uU][kK][eE]3[dD].[gG][rR][pP]; do [ -f "$F" ] && mv "$F" DUKE3D.GRP; done
+fi
+[ -f DUKE3D.GRP ] || fail "copy DUKE3D.GRP to $PAYLOAD_DIR first"
+
+LOG "Duke Nukem 3D"
+LOG "Red fires, Green opens doors, Red+Green is the menu. Press any button..."
+WAIT_FOR_INPUT >/dev/null 2>&1
+
+# >>> the screen, the buttons and the buzzer go to the game >>>
+# Firmware 1.1.2 and later hand the screen and the buttons to a payload
+# (UI_TAKEOVER) and take them back (UI_RELEASE) with the Pager's own
+# program still running: nothing has to start again after the game, the
+# log and the dialogs work the moment it ends, and the web interface stays
+# up throughout. On older firmware, or if the Pager says no, its program
+# is stopped for the game and started again after it. Bluetooth and
+# PineAP's scanning stop for the game either way: it shares one small
+# processor with them.
+#
+# (INITD: where the services' scripts are. The tests put stand-ins there.)
+: "${INITD:=/etc/init.d}"
+
+# the D-pad lights as they are now, to put back afterwards
+LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
+TOOK=
+
+# However this script ends from here on, the Pager gets its screen and its
+# services back, the motor is off and the lights are as they were. (bash
+# acts on a signal only once the game has ended: to stop a game that
+# hangs, kill the game.)
+restore() {
+    trap - EXIT
+    { echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
+    for kv in $LEDS; do { echo "${kv##*=}" > "${kv%=*}"; } 2>/dev/null; done
+    if [ "$TOOK" = ui ]; then
+        PINEAPPLE_PINEAPD_RESPAWN on >/dev/null 2>&1
+        # (should the Pager's program not answer, starting it again gives
+        # the screen back as well)
+        UI_RELEASE >/dev/null 2>&1 || "$INITD/pineapplepager" restart 2>/dev/null
+    elif [ "$TOOK" = service ]; then
+        "$INITD/php8-fpm" start 2>/dev/null &
+        "$INITD/nginx" start 2>/dev/null &
+        "$INITD/pineapplepager" start 2>/dev/null &
+        "$INITD/pineapd" start 2>/dev/null &
+    fi
+    "$INITD/bluetoothd" start 2>/dev/null &
+    TOOK=
+}
+trap restore EXIT
+trap 'exit 1' HUP INT TERM
+
+"$INITD/bluetoothd" stop 2>/dev/null
+# (TAKEOVER=service, set ahead of these lines: the Pager's program is
+# stopped also where it could lend its screen. Lent, it keeps its idle
+# timers running and sees no buttons, the game having them: it dims the
+# screen after dim_timeout and switches it off after lcd_timeout.)
+if [ "${TAKEOVER:-ui}" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
+    TOOK=ui
+    PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
+else
+    TOOK=service
+    # (the web interface of firmware 1.x; 2.0 and later have neither)
+    "$INITD/php8-fpm" stop 2>/dev/null
+    "$INITD/nginx" stop 2>/dev/null
+    "$INITD/pineapplepager" stop 2>/dev/null
+    "$INITD/pineapd" stop 2>/dev/null
+fi
+sleep 0.5
+# <<< from here on the Pager gets them back however this ends <<<
+
+"$ENGINE" >"$GAME_LOG" 2>&1
+RC=$?
+
+HOW=$TOOK
+restore
+if [ $RC != 0 ]; then
+    LOG red "Duke stopped (exit $RC): $(tail -n 1 "$GAME_LOG")"
+fi
+if [ "$HOW" = service ]; then
+    LOG "Duke exited. Press any button..."
+    WAIT_FOR_INPUT >/dev/null 2>&1
+fi
