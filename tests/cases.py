@@ -533,7 +533,7 @@ def _(lab, golden, notes):
 
 # ---- the payload script ----------------------------------------------------------------------------------
 
-def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6):
+def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=()):
     """A folder that is the Pager as the payload sees it: every command and
     service only adds a line to calls.txt. The services in idle do not run.
     The screen's light is a file, and the game notes what it says."""
@@ -550,6 +550,8 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6):
     tool(d / "home/duke3d", f'[ -f DUKE3D.GRP ] || exit 9\necho "the last line"\n'
          f'echo "light $(cat "{d}/light")" >> "{d}/calls.txt"\n{game}')
     (d / "light").write_text(f"{light}\n")
+    for f in also:
+        (d / "home" / f).touch()
     if grp:
         (d / "home" / grp).write_bytes(b"KenSilverman")
 
@@ -609,6 +611,17 @@ def _(lab, golden, notes):
         c(f"light {want}" in calls, f"set to {light}, in the game it is not {want}: {calls}")
         now = (WORK / "run/payload-light/light").read_text().strip()
         c(now == str(light), f"set to {light}, afterwards it is {now} ({game})")
+    return c
+
+
+@case("payload-fpslog")
+def _(lab, golden, notes):
+    """With a file called fpslog the game is told to log its speed, and the log is kept beside it"""
+    c = Check()
+    p, calls = payload("payload-fpslog", also=("fpslog",), game='[ "$1" = --fpslog ] && echo fast > "$2"')
+    log = WORK / "run/payload-fpslog/home/fps.log"
+    c(log.exists() and log.read_text() == "fast\n", f"no log: {calls}")
+    c(p.returncode == 0 and not any("red" in x.split() for x in calls), f"exit {p.returncode}: {calls}")
     return c
 
 

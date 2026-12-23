@@ -117,6 +117,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t have = PTHREAD_COND_INITIALIZER, taken = PTHREAD_COND_INITIALIZER;
 static int64_t push_start, push_time = 40000000;        // of the push under way; smoothed
 static int64_t work_time = 25000000, work_start;        // of the game, for a frame
+static int64_t work_most, push_most, init_time;        // for the log
 static unsigned made, shown;
 static FILE *fpslog;
 
@@ -131,7 +132,9 @@ static void *presenter(void *arg)
 		pthread_mutex_lock(&lock);
 		if (f) {
 			spare[spares++] = f;
-			push_time += (now_ns() - start - push_time) / 8;
+			int64_t took = now_ns() - start;
+			push_time += (took - push_time) / 8;
+			if (took > push_most) push_most = took;
 			shown++;
 		}
 		while (!pending)
@@ -157,11 +160,16 @@ static void log_fps(void)
 	int64_t now = now_ns();
 
 	if (now - last < 1000000000LL) return;
-	if (last)
-		fprintf(fpslog, "made %.1f fps, shown %.1f fps, tics %.1f/s, work %.1f ms, push %.1f ms\n",
+	if (!last)
+		fprintf(fpslog, "first picture after %.2f s\n", (now - init_time) / 1e9);
+	else
+		fprintf(fpslog, "made %.1f fps, shown %.1f fps, tics %.1f/s, work %.1f ms, push %.1f ms, "
+			"at most %.1f and %.1f\n",
 			(made - last_made) * 1e9 / (now - last), (shown - last_shown) * 1e9 / (now - last),
-			(pager_tics - last_tics) * 1e9 / (now - last), work_time / 1e6, push_time / 1e6);
+			(pager_tics - last_tics) * 1e9 / (now - last), work_time / 1e6, push_time / 1e6,
+			work_most / 1e6, push_most / 1e6);
 	fflush(fpslog);
+	work_most = push_most = 0;
 	last = now;
 	last_made = made; last_shown = shown; last_tics = pager_tics;
 }
@@ -171,8 +179,11 @@ void backend_present(void)
 	int64_t slot = 0;
 
 	pthread_mutex_lock(&lock);
-	if (work_start)
-		work_time += (now_ns() - work_start - work_time) / 8;
+	if (work_start) {
+		int64_t took = now_ns() - work_start;
+		work_time += (took - work_time) / 8;
+		if (took > work_most) work_most = took;
+	}
 	if (pending) {          // not shown yet, and will not be: this one is newer
 		uint16_t *stale = pending;
 		pending = drawing;
@@ -486,6 +497,7 @@ void backend_init(void)
 	pthread_t t;
 	unsigned i;
 
+	init_time = now_ns();
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	fb = open(opt_fb, O_RDWR | O_CLOEXEC);
 	if (fb < 0) {

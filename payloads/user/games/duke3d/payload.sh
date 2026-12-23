@@ -26,6 +26,9 @@
 #   Power + up           map
 #   Green + Power        save (with the D-pad let go)
 #   Red + Green at once  menu (with the D-pad let go): Load Game, Quit Game
+#
+# With an empty file called fpslog beside it, the game writes down once a second
+# how fast it runs: fps.log.
 
 PAYLOAD_DIR="/root/payloads/user/games/duke3d"
 [ -n "$_PAYLOAD_HOME" ] && [ -f "$_PAYLOAD_HOME/duke3d" ] && PAYLOAD_DIR="$_PAYLOAD_HOME"
@@ -135,8 +138,11 @@ sleep 0.5
 [ "${LIGHT:-$BRIGHT}" -lt "$BRIGHT" ] 2>/dev/null && { echo "$BRIGHT" > "$BACKLIGHT"; } 2>/dev/null
 # <<< from here on the Pager gets them back however this ends <<<
 
-"$ENGINE" >"$GAME_LOG" 2>&1
+FPS=()
+[ -e fpslog ] && FPS=(--fpslog "$GAME_LOG.fps")
+"$ENGINE" "${FPS[@]}" >"$GAME_LOG" 2>&1
 RC=$?
+[ -e fpslog ] && mv "$GAME_LOG.fps" fps.log 2>/dev/null
 
 HOW=$TOOK
 restore
