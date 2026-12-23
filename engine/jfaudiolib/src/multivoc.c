@@ -1,5 +1,6 @@
 /*
 Copyright (C) 1994-1995 Apogee Software, Ltd.
+Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
 
 This program is free software; you can redistribute it and/or
 modify it under the terms of the GNU General Public License

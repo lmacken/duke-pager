@@ -2,27 +2,48 @@
 # get-shareware - the shareware episode of Duke Nukem 3D, version 1.3D, into
 # data/ (or the directory given), for the tests and for the Pager.
 #
-# The game's files are not in this repository. Their licence (LICENSE.TXT,
-# fetched along with the game) lets anybody pass the shareware release on
-# free of charge, but whole and unchanged, and one file of it is all that is
-# needed here. This gets that file from a public copy and makes sure that it
-# is the original.
+# The game's files are not in this repository. Their licence (LICENSE.TXT)
+# lets anybody pass the shareware release on free of charge, but only whole
+# and unchanged. So this downloads all of it, the way 3D Realms put it out,
+# makes sure that it is the original, and takes the one file that is needed
+# out of it here. It needs curl and python3.
 set -e
-FROM=https://raw.githubusercontent.com/DigitalCyberSoft/eduke32-wasm/6fef34c698c40706e88e025f3abcbecf8f00bfc5/assets/shareware
-SUM=f943d0c2e2a0803a644a2107c81ea897dec87596d9dd1a6a432131ad6f5818d6
+FROM=(
+    "https://archive.org/download/3dduke13SW/Files/v1.3d%20(1998%20Repack)/3dduke13SW.zip"
+    "https://www.classicdosgames.com/files/games/apogee/3dduke13.zip"
+)
+ZIP=c67efd179022bc6d9bde54f404c707cbcbdc15423c20be72e277bc2bdddf3d0e
+GRP=f943d0c2e2a0803a644a2107c81ea897dec87596d9dd1a6a432131ad6f5818d6
 TO=${1:-$(cd "$(dirname "$0")/.." && pwd)/data}
+
+is() { echo "$1  $2" | sha256sum -c --quiet >/dev/null 2>&1; }
 
 mkdir -p "$TO"
 cd "$TO"
-if echo "$SUM  DUKE3D.GRP" | sha256sum -c --quiet >/dev/null 2>&1; then
-    echo "$TO/DUKE3D.GRP is here already"
+if is $GRP DUKE3D.GRP; then
+    echo "$PWD/DUKE3D.GRP is here already"
     exit 0
 fi
-curl -fsSL -o DUKE3D.GRP.part "$FROM/DUKE3D.GRP"
-if ! echo "$SUM  DUKE3D.GRP.part" | sha256sum -c --quiet; then
-    echo "get-shareware: what came is not the shareware game" >&2
-    exit 1
-fi
-curl -fsSL -o LICENSE.TXT "$FROM/LICENSE.TXT"
-mv DUKE3D.GRP.part DUKE3D.GRP
-echo "$TO/DUKE3D.GRP"
+for F in "${FROM[@]}"; do
+    is $ZIP 3dduke13.zip && break
+    curl -fsSL --connect-timeout 15 -o 3dduke13.zip.part "$F" || continue
+    if is $ZIP 3dduke13.zip.part; then
+        mv 3dduke13.zip.part 3dduke13.zip
+    else
+        echo "get-shareware: not the original release: $F" >&2
+    fi
+done
+rm -f 3dduke13.zip.part
+is $ZIP 3dduke13.zip || { echo "get-shareware: could not get the shareware release" >&2; exit 1; }
+
+# (the .SHR in it is another zip)
+python3 -I - <<'P'
+import io, zipfile
+with zipfile.ZipFile("3dduke13.zip") as z:
+    game = zipfile.ZipFile(io.BytesIO(z.read("DN3DSW13.SHR")))
+for n in ("LICENSE.TXT", "DUKE3D.GRP"):
+    with open(n, "wb") as f:
+        f.write(game.read(n))
+P
+is $GRP DUKE3D.GRP || { echo "get-shareware: DUKE3D.GRP did not unpack right" >&2; exit 1; }
+echo "$PWD/DUKE3D.GRP (its licence: LICENSE.TXT; the whole release: 3dduke13.zip)"

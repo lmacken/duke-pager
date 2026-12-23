@@ -1,5 +1,6 @@
 /*
  Copyright (C) 2009 Jonathon Fowler <jf@jonof.id.au>
+ Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
  
  This program is free software; you can redistribute it and/or
  modify it under the terms of the GNU General Public License

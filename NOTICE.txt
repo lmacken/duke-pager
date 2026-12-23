@@ -1,14 +1,34 @@
 Duke Nukem 3D for the Hak5 WiFi Pineapple Pager
 
-Duke Nukem 3D is copyright (c) 1996, 2003 3D Realms Entertainment. The game's
-source code was released under the GNU General Public License, version 2 or
-later (GPL.TXT). Duke Nukem is a trademark of its owner, who has nothing to do
-with this port. The game's data is not part of it.
+A port made by a fan, for nothing. Duke Nukem and WiFi Pineapple are trademarks
+of their owners, who have nothing to do with it. The game's data is not part of
+it. There is NO WARRANTY, to the extent the law permits: see GPL.TXT.
 
-This is JFDuke3D by Jonathon Fowler (http://www.jonof.id.au), changed for the
-Pager in 2026 by Luke Macken, on
-  "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman
-  Ken Silverman's official web site: "http://www.advsys.net/ken"
-  See the included license file "BUILDLIC.TXT" for license info.
-which may be passed on over the internet, free of charge, and in no other way;
-and on JFMACT and JFAudioLib (GPL, version 2 or later).
+What is in it, and under which terms:
+
+Duke Nukem 3D's source code
+  Copyright (C) 1996, 2003 3D Realms Entertainment
+  GNU General Public License, version 2 or later (GPL.TXT)
+JFDuke3D, JFMACT and JFAudioLib (http://www.jonof.id.au)
+  Copyright (C) 2007-2021 Jonathon Fowler; 1996, 2003 3D Realms Entertainment;
+  1994-1995 Apogee Software, Ltd.; 1993-1995 James R. Dose
+  GNU General Public License, version 2 or later (GPL.TXT)
+JFBuild, Jonathon Fowler's port of the Build engine, and in it KPLIB by Ken
+Silverman, with contributions by Richard Gobeille
+  // "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman
+  // Ken Silverman's official web site: "http://www.advsys.net/ken"
+  // See the included license file "BUILDLIC.TXT" for license info.
+The changes for the Pager
+  Copyright (C) 2026 Luke Macken
+  GNU General Public License, version 2 or later (GPL.TXT); those to JFBuild,
+  and pager_layer.c, which is made from it, under BUILDLIC.TXT
+musl, the C library (in the built program)
+  Copyright (C) 2005-2020 Rich Felker, et al.
+  MIT License, and others for parts of it (MUSL.TXT)
+
+BUILDLIC.TXT lets the Build engine be passed on over the internet and free of
+charge only, and GPL.TXT allows no such condition on the rest. So the built
+program is for whoever built it: please don't pass it on. The source's README.md
+says more, under "Why there is no download".
+
+Source code: https://github.com/lmacken/duke-pager

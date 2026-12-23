@@ -5,8 +5,9 @@
 // pager_layer.c - the engine's base layer on the WiFi Pineapple Pager
 //
 // Takes the place of sdlayer2.c, by Jonathon Fowler (jf@jonof.id.au), and
-// follows it: same functions, same order of things. This file has been
-// modified from it for the Pager in 2026 by Luke Macken: there is one video
+// follows it: same functions, same order of things.
+// This file has been modified from Ken Silverman's original release
+// and from sdlayer2.c, in 2026 by Luke Macken, for the Pager: there is one video
 // mode, no window, no mouse and no joystick, and the hardware is in a
 // backend (pager.h).
 
