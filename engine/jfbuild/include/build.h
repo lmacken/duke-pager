@@ -51,8 +51,13 @@ extern "C" {
 #define MAXVOXELS 4096
 #define MAXSTATUS 1024
 #define MAXPLAYERS 16
+#ifdef PAGER	// WiFi Pineapple Pager (2026): one mode, 480x222
+#  define MAXXDIM 640
+#  define MAXYDIM 480
+#else
 #define MAXXDIM 3840
 #define MAXYDIM 2160
+#endif
 #define MAXPALOOKUPS 256
 #define MAXPSKYTILES 256
 #define MAXSPRITESONSCREEN 2048

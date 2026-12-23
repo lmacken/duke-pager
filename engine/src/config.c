@@ -240,6 +240,23 @@ void CONFIG_SetDefaults( void )
     Bstrcpy(ud.ridecule[8], "You suck!");
     Bstrcpy(ud.ridecule[9], "AARRRGHHHHH!!!");
  
+#ifdef PAGER
+    // WiFi Pineapple Pager: one video mode, a buzzer, six buttons
+    ScreenMode = 1;
+    ScreenWidth = 480;
+    ScreenHeight = 222;
+    ScreenBPP = 8;
+    ForceSetup = 0;
+    MixRate = 16000;
+    NumChannels = 1;
+    NumVoices = 8;
+    MusicToggle = 0;
+    MusicDevice = -1;
+    UseMouse = UseJoystick = 0;
+    ud.auto_run = 1;
+    ud.screen_size = 4;
+#endif
+
     CONFIG_SetDefaultKeyDefinitions(CONFIG_DEFAULTS_CLASSIC);
     CONFIG_SetMouseDefaults(CONFIG_DEFAULTS_CLASSIC);
     CONFIG_SetJoystickDefaults(CONFIG_DEFAULTS_CLASSIC);

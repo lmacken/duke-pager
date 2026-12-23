@@ -1,0 +1,61 @@
+# Makefile.pager - Duke Nukem 3D for the Hak5 WiFi Pineapple Pager
+#
+#   make -f Makefile.pager CROSS=mipsel-openwrt-linux-musl-      build/pager/duke3d
+#   make -f Makefile.pager CROSS=... HEADLESS=1                  build/headless/duke3d
+#   make -f Makefile.pager HOST=1                                build/host/duke3d
+#   make -f Makefile.pager HOST=1 SANITIZE=address,undefined     build/asan/duke3d
+#
+# HEADLESS is the game without the hardware, which the tests run in an
+# emulator. HOST is that built for the machine this runs on.
+
+ifdef HOST
+  HEADLESS := 1
+  CC := gcc
+  ARCH :=
+  NAME := $(if $(SANITIZE),asan,host)
+  OPT := -O1 -g $(if $(SANITIZE),-fsanitize=$(SANITIZE) -fsanitize-recover=address -fno-omit-frame-pointer)
+else
+  CC := $(CROSS)gcc
+  ARCH := -march=24kec -mtune=24kec -mbranch-likely
+  NAME := $(if $(HEADLESS),headless,pager)
+  OPT := -O2 -fomit-frame-pointer -flto=auto
+endif
+comma := ,
+B := build/$(NAME)
+
+CFLAGS := $(OPT) $(ARCH) -std=gnu99 -fno-strict-aliasing -fwrapv -fsigned-char \
+  -ffunction-sections -fdata-sections $(EXTRA)
+WARN := -Wall -Wno-unused-but-set-variable -Wno-misleading-indentation \
+  -Wno-char-subscripts -Wno-stringop-truncation -Wno-format-truncation
+CPPFLAGS := -DPAGER -DUSE_POLYMOST=0 -DUSE_OPENGL=0 -DRENDERTYPESDL=1 -DUSE_ASM=0 \
+  -Drand=pager_rand -Ipager -Isrc -Ijfbuild/include -Ijfbuild/src -Ijfmact \
+  -Ijfaudiolib/include -Ijfaudiolib/src
+LDFLAGS := $(if $(HOST),,-static) -Wl,--gc-sections
+LIBS := -lm -lpthread
+
+SRCS := \
+  $(addprefix src/,game.c actors.c gamedef.c global.c menues.c player.c premap.c \
+    sector.c rts.c config.c osdfuncs.c osdcmds.c grpscan.c sounds.c version.c) \
+  $(addprefix jfmact/,util_lib.c file_lib.c control.c keyboard.c mouse.c mathutil.c \
+    scriplib.c animlib.c) \
+  $(addprefix jfbuild/src/,a-c.c asmprot.c baselayer.c cache1d.c compat.c crc32.c \
+    defs.c engine.c kplib.c mmulti_null.c osd.c pragmas.c scriptfile.c textfont.c \
+    talltextfont.c smalltextfont.c version.c) \
+  $(addprefix jfaudiolib/src/,drivers.c fx_man.c cd.c multivoc.c mix.c mixst.c \
+    pitch.c vorbis.c music.c midi.c driver_nosound.c asssys.c) \
+  $(addprefix pager/,pager_layer.c pager_blit.c pager_buttons.c pager_snd.c \
+    pager_game.c $(if $(HEADLESS),pager_headless.c,pager_device.c))
+OBJS := $(SRCS:%.c=$(B)/%.o)
+
+$(B)/duke3d: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+$(B)/%.o: %.c Makefile.pager
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -MMD -c -o $@ $<
+
+clean:
+	rm -rf build
+
+.PHONY: clean
+-include $(OBJS:.o=.d)

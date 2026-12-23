@@ -31,7 +31,9 @@
 
 #include "driver_nosound.h"
 
-#ifdef HAVE_SDL
+#ifdef PAGER
+# include "pager_snd.h"
+#elif defined HAVE_SDL
 # include "driver_sdl.h"
 #endif
 
@@ -257,7 +259,18 @@ static struct {
     // Simple DirectMedia Layer
     {
         "SDL",
-    #ifdef HAVE_SDL
+    #ifdef PAGER    // the WiFi Pineapple Pager's buzzer
+        PagerDrv_GetError,
+        PagerDrv_ErrorString,
+        PagerDrv_PCM_Init,
+        PagerDrv_PCM_Shutdown,
+        PagerDrv_PCM_BeginPlayback,
+        PagerDrv_PCM_StopPlayback,
+        PagerDrv_PCM_Lock,
+        PagerDrv_PCM_Unlock,
+        UNSUPPORTED_CD,
+        UNSUPPORTED_MIDI,
+    #elif defined HAVE_SDL
         SDLDrv_GetError,
         SDLDrv_ErrorString,
         SDLDrv_PCM_Init,

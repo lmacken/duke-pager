@@ -7727,7 +7727,12 @@ int app_main(int argc, char const * const argv[])
     // creating a 'user_profiles_disabled' file in the current working
     // directory where the game was launched makes the installation
     // "portable" by writing into the working directory
+#ifdef PAGER
+    // the payload starts the game in the directory it keeps things in
+    if (1) {
+#else
     if (access("user_profiles_disabled", F_OK) == 0) {
+#endif
         char cwd[BMAX_PATH+1];
         if (getcwd(cwd, sizeof(cwd))) {
             addsearchpath(cwd);
@@ -8952,7 +8957,22 @@ ENDFAKEPROCESSINPUT:
 }
 
 
+#ifdef PAGER
+void pager_game_tic(void);
+static char domovethings_(void);
+
 char domovethings(void)
+{
+    char r = domovethings_();
+
+    pager_game_tic();
+    return r;
+}
+
+static char domovethings_(void)
+#else
+char domovethings(void)
+#endif
 {
     short i, j;
     unsigned char ch;

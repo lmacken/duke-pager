@@ -2299,7 +2299,8 @@ static void parascan(int dax1, int dax2, int sectnum, unsigned char dastat, int 
 	{
 		wallnum = thewall[z]; nextsectnum = wall[wallnum].nextsector;
 
-		if (dastat == 0) j = sector[nextsectnum].ceilingstat;
+		if (nextsectnum < 0) j = 0;
+		else if (dastat == 0) j = sector[nextsectnum].ceilingstat;
 						else j = sector[nextsectnum].floorstat;
 
 		if ((nextsectnum < 0) || (wall[wallnum].cstat&32) || ((j&1) == 0))
@@ -2445,7 +2446,7 @@ static void drawalls(int bunch)
 		}
 
 		wallnum = thewall[z]; wal = &wall[wallnum];
-		nextsectnum = wal->nextsector; nextsec = &sector[nextsectnum];
+		nextsectnum = wal->nextsector; nextsec = sector + nextsectnum;
 
 		gotswall = 0;
 

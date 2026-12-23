@@ -66,6 +66,12 @@ static int MV_TotalVolume = MV_MaxTotalVolume;
 static int MV_MaxVoices   = 1;
 static int MV_Recording;
 
+// Numbers in sound files are at any address, and a MIPS processor cannot load
+// them from there. The files are little-endian.
+#define VOC16( p ) ( ( unsigned )( ( const unsigned char * )( p ) )[ 0 ] | \
+   ( unsigned )( ( const unsigned char * )( p ) )[ 1 ] << 8 )
+#define VOC32( p ) ( VOC16( p ) | VOC16( ( const unsigned char * )( p ) + 2 ) << 16 )
+
 static unsigned int MV_BufferSize = MixBufferSize;
 static unsigned int MV_BufferLength;
 
@@ -559,7 +565,7 @@ static playbackstatus MV_GetNextVOCBlock
          }
 
       blocktype = ( int )*ptr;
-      blocklength = LITTLE32( *( unsigned int * )( ptr + 1 ) ) & 0x00ffffff;
+      blocklength = VOC32( ( ptr + 1 ) ) & 0x00ffffff;
       ptr += 4;
 
       switch( blocktype )
@@ -639,7 +645,7 @@ static playbackstatus MV_GetNextVOCBlock
             // Repeat begin
             if ( voice->LoopEnd == NULL )
                {
-               voice->LoopCount = LITTLE16(*( unsigned short * )ptr);
+               voice->LoopCount = VOC16( ptr );
                voice->LoopStart = (char *)ptr + blocklength;
                }
             ptr += blocklength;
@@ -673,7 +679,7 @@ static playbackstatus MV_GetNextVOCBlock
             // Extended block
             voice->bits  = 8;
             voice->channels = 1;
-            tc = LITTLE16( *( unsigned short * )ptr );
+            tc = VOC16( ptr );
             packtype = *( ptr + 2 );
             voicemode = *( ptr + 3 );
             ptr += blocklength;
@@ -681,10 +687,10 @@ static playbackstatus MV_GetNextVOCBlock
 
          case 9 :
             // New sound data block
-            samplespeed = LITTLE32( *( unsigned int * )ptr );
+            samplespeed = VOC32( ptr );
             BitsPerSample = ( unsigned )*( ptr + 4 );
             Channels = ( unsigned )*( ptr + 5 );
-            Format = ( unsigned )LITTLE16( *( unsigned short * )( ptr + 6 ) );
+            Format = ( unsigned )VOC16( ( ptr + 6 ) );
 
             if ( ( BitsPerSample == 8 ) && ( Channels == 1 || Channels == 2 ) &&
                ( Format == VOC_8BIT ) )
@@ -2655,7 +2661,7 @@ int MV_PlayLoopedVOC
    voice->bits        = 8;
    voice->channels    = 1;
    voice->GetSound    = MV_GetNextVOCBlock;
-   voice->NextBlock   = ptr + LITTLE16(*( unsigned short * )( ptr + 0x14 ));
+   voice->NextBlock   = ptr + VOC16( ( ptr + 0x14 ) );
    voice->DemandFeed  = NULL;
    voice->LoopStart   = NULL;
    voice->LoopCount   = 0;
