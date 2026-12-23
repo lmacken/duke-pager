@@ -357,8 +357,14 @@ int backend_snd_init(void)
 	int i;
 
 	if (pcm >= 0) return 0;
-	pcm = open(opt_pcm, O_WRONLY | O_CLOEXEC);
-	if (pcm < 0) return -1;         // older firmware: the game is silent
+	// Not blocking, for the open only: with something else playing on it the
+	// kernel would keep the game waiting here until that is done.
+	pcm = open(opt_pcm, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+	if (pcm < 0) {                  // busy, or older firmware: the game is silent
+		fprintf(stderr, "duke: %s: %s (no sound)\n", opt_pcm, strerror(errno));
+		return -1;
+	}
+	fcntl(pcm, F_SETFL, fcntl(pcm, F_GETFL) & ~O_NONBLOCK);
 
 	memset(&p, 0, sizeof(p));
 	for (i = 0; i <= SNDRV_PCM_HW_PARAM_LAST_MASK - SNDRV_PCM_HW_PARAM_FIRST_MASK; i++)
