@@ -27,8 +27,16 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 
 #ifdef PAGER
 void pager_quotes(void);
+int pager_smoothratio(int ticks, int per);
 #endif
 #include "duke3d.h"
+
+// how far it is from the last tic to the next, of 65536
+#ifdef PAGER
+#define SMOOTHRATIO(since) pager_smoothratio(totalclock-(since),TICSPERFRAME)
+#else
+#define SMOOTHRATIO(since) min(max((totalclock-(since))*(65536/TICSPERFRAME),0),65536)
+#endif
 
 #include "scriplib.h"
 #include "mathutil.h"
@@ -8126,7 +8134,7 @@ if (!VOLUMEALL) {
         nonsharedkeys();
 
         if( (ud.show_help == 0 && ud.multimode < 2 && !(ps[myconnectindex].gm&MODE_MENU) ) || ud.multimode > 1 || ud.recstat == 2)
-            i = min(max((totalclock-ototalclock)*(65536L/TICSPERFRAME),0),65536);
+            i = SMOOTHRATIO(ototalclock);
         else
             i = 65536;
 
@@ -8406,7 +8414,7 @@ int playback(void)
         {
             nonsharedkeys();
 
-            j = min(max((totalclock-lockclock)*(65536/TICSPERFRAME),0),65536);
+            j = SMOOTHRATIO(lockclock);
             displayrooms(screenpeek,j);
             displayrest(j);
 

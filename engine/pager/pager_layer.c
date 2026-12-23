@@ -196,6 +196,23 @@ void sampletimer(void)
 	if (usertimercallback) for (; n > 0; n--) usertimercallback();
 }
 
+// How far it is from the last tic of the game to the next, of 65536. ticks:
+// what totalclock says has passed of the per that a tic takes. That is four,
+// and the panel shows a frame every 4.8: by whole ticks, things would move by
+// four of them in one frame and by five in the next. So this adds the time
+// since totalclock last moved.
+int pager_smoothratio(int ticks, int per)
+{
+	int64_t part;
+
+	if (ticks < 0) return 0;
+	if (ticks >= per || !timerfreq) return 65536;
+	part = (int64_t)((backend_usec() * timerticspersec << 16) / timerfreq)
+		- ((int64_t)timerlastsample << 16);
+	part = (((int64_t)ticks << 16) + part) / per;
+	return part < 0 ? 0 : part > 65536 ? 65536 : (int)part;
+}
+
 unsigned int getticks(void) { return backend_usec() / 1000; }
 unsigned int getusecticks(void) { return backend_usec(); }
 int gettimerfreq(void) { return timerticspersec; }
