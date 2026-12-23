@@ -42,8 +42,20 @@ void pager_game_tic(void)
 	backend_tic();
 }
 
-void pager_game_frame(void)
+// What the game says about keys that the Pager does not have. Only what is
+// word for word the original: another game's script may say what it likes.
+void pager_quotes(void)
 {
+	static const struct { const char *was, *is; } say[] = {
+		{ "PRESS SPACE TO RESTART LEVEL", "PRESS GREEN TO RESTART LEVEL" },
+		{ "PRESS F1 FOR HELP", "RED AND GREEN IS THE MENU" },
+	};
+	unsigned i, j;
+
+	for (i = 0; i < NUMOFFIRSTTIMEACTIVE; i++)
+		for (j = 0; j < sizeof(say) / sizeof(say[0]); j++)
+			if (!Bstrcasecmp(fta_quotes[i], say[j].was))
+				strcpy(fta_quotes[i], say[j].is);
 }
 
 // ---- for the tests -----------------------------------------------------------------

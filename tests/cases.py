@@ -177,6 +177,8 @@ SAVE = play("play-save-load", E1L1 + ["--frames", "480", "--state", "1", "--hash
     "--buttons", "80:up:30,120:green:20,125:power,180:green,250:up:60,330:red:10,333:power,370:green"])
 HURT = play("play-hurt", ["-v1", "-l2", "-s4", "--frames", "900", "--state", "5", "--hash", "50",
     "--vibrate", "--monkey", "9"])
+DIE = play("play-die", ["-v1", "-l6", "-s4", "--frames", "1160", "--state", "10", "--hash", "50",
+    "--buttons", "60:up:30,150:red:40,300:up:50,1050:green"])
 
 
 def turned(a, b):
@@ -276,6 +278,19 @@ def _(lab, golden, notes):
         c(min(s["health"] for s in r.states.values() if s["gm"] == 4) < 100, "nothing hurt Duke")
         c(re.search(r"^vibrate \d+ \d+$", r.out, re.M), "the motor never ran")
         c.extend(golden.text("play-hurt", r.hashes))
+    return c
+
+
+@case("play-die", 2)
+def _(lab, golden, notes):
+    """Shot dead, Duke stays dead until Green starts the level again"""
+    c = Check()
+    r = lab.run("play-die", DIE)
+    if c.ran(r):
+        c(r.states[850]["health"] <= 0 and r.states[1040]["health"] <= 0, "Duke did not die")
+        c(r.end["gm"] == 4 and r.end["health"] == 100 and r.end["ammo"] == 48,
+          f"Green did not start the level again: {r.end}")
+        c.extend(golden.text("play-die", r.hashes))
     return c
 
 

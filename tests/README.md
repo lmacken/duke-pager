@@ -61,3 +61,12 @@ The panel, the buttons, the buzzer and the motor themselves: `pager_device.c`
 runs here, but against files. How it sounds. How long loading from the Pager's
 flash takes. Multiplayer, which the build leaves out, and music, which the port
 does not have.
+
+## When the state changes and only a picture should have
+
+The engine reads the clock and the buttons while it draws and while it loads
+pictures (`faketimerhandler()` in `engine.c`). Drawing something else can so
+move one reading by a part of a tic, and with random buttons that is another
+game from there on. It happened to `monkey-1` when the hints on the screen were
+given the Pager's button names. Before blessing such a change, take those calls
+out of `engine.c` in both versions: they should then play the same game.

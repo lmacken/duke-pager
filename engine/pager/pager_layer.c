@@ -257,7 +257,6 @@ const char *getdisplayname(int display) { (void)display; return "Pager"; }
 
 void showframe(void)
 {
-	pager_game_frame();
 	pager_blit(frame, bytesperline, backend_frame());
 	backend_present();
 }

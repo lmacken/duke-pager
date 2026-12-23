@@ -25,6 +25,9 @@ Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
 */
 //-------------------------------------------------------------------------
 
+#ifdef PAGER
+void pager_quotes(void);
+#endif
 #include "duke3d.h"
 
 #include "scriplib.h"
@@ -1996,7 +1999,11 @@ void operatefta(void)
          else if (j > 8 && j <= 12) k += 16;
          else if (j > 12) k += 24;
      }
+#ifdef PAGER
+     else k = 3;    // the panel is a little too low for the first line of 200
+#else
      else k = 0;
+#endif
 
      if (ps[screenpeek].ftq == 115 || ps[screenpeek].ftq == 116)
      {
@@ -7509,6 +7516,9 @@ void Startup(void)
     }
 
     compilecons();
+#ifdef PAGER
+    pager_quotes();
+#endif
 
 #ifdef AUSTRALIA
     ud.lockout = 1;
