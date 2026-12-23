@@ -52,8 +52,8 @@ extern "C" {
 #define MAXSTATUS 1024
 #define MAXPLAYERS 16
 #ifdef PAGER	// WiFi Pineapple Pager (2026): one mode, 480x222
-#  define MAXXDIM 640
-#  define MAXYDIM 480
+#  define MAXXDIM 1024	// (some views are drawn into tiles first, and lie on their side there)
+#  define MAXYDIM 1024
 #else
 #define MAXXDIM 3840
 #define MAXYDIM 2160
@@ -188,7 +188,10 @@ typedef struct {
 #define SPREXT_NOTMD 1
 #define SPREXT_NOMDANIM 2
 
-EXTERN sectortype sector[MAXSECTORS];
+	// A place that is in no sector has the number -1, and the game goes and
+	// looks at it all the same. There is one now, with nothing in it.
+EXTERN sectortype sector_[MAXSECTORS+1];
+#define sector (sector_+1)
 EXTERN walltype wall[MAXWALLS];
 EXTERN spritetype sprite[MAXSPRITES];
 EXTERN spriteexttype spriteext[MAXSPRITES+MAXUNIQHUDID];

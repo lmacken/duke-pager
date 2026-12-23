@@ -75,7 +75,7 @@ static short *dotp1[MAXYDIM], *dotp2[MAXYDIM];
 static unsigned char tempbuf[MAXWALLS];
 
 int ebpbak, espbak;
-#define SLOPALOOKUPSIZ (MAXXDIM<<1)
+#define SLOPALOOKUPSIZ (3840<<1)	// a steep slope needs this much of it, however narrow the screen
 intptr_t slopalookup[SLOPALOOKUPSIZ];
 #if USE_POLYMOST && USE_OPENGL
 palette_t palookupfog[MAXPALOOKUPS];
@@ -5705,10 +5705,13 @@ void drawrooms(int daposx, int daposy, int daposz,
 			if (umost[i] <= dmost[i])
 				{ umost[i] = 1; dmost[i] = 0; numhits--; }
 
-		drawalls(0L);
-		numbunches--;
-		bunchfirst[0] = bunchfirst[numbunches];
-		bunchlast[0] = bunchlast[numbunches];
+		if (numbunches > 0)
+		{
+			drawalls(0L);
+			numbunches--;
+			bunchfirst[0] = bunchfirst[numbunches];
+			bunchlast[0] = bunchlast[numbunches];
+		}
 
 		mirrorsy1 = min(umost[mirrorsx1],umost[mirrorsx2]);
 		mirrorsy2 = max(dmost[mirrorsx1],dmost[mirrorsx2]);
@@ -6269,7 +6272,7 @@ int loadboard(char *filename, char fromwhere, int *daposx, int *daposy, int *dap
 	/*
 	// Enable this for doing map checksum tests
 	clearbufbyte(&wall,   sizeof(wall),   0);
-	clearbufbyte(&sector, sizeof(sector), 0);
+	clearbufbyte(sector_, sizeof(sector_), 0);
 	clearbufbyte(&sprite, sizeof(sprite), 0);
 	*/
 

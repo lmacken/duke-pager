@@ -96,3 +96,45 @@ void pager_state_line(char *buf, int size)
 		p->curr_weapon, p->ammo_amount[p->curr_weapon], p->actors_killed,
 		p->jumping_counter, p->truefz - p->posz);
 }
+
+int pager_visit(int n, int way)
+{
+	struct player_struct *p = &ps[myconnectindex];
+	int i, w, x = 0, y = 0;
+
+	if (n >= numsectors) return -1;
+	if (sector[n].floorz - sector[n].ceilingz < PHEIGHT + (8 << 8)) return 0;
+	for (i = 0; i < numsectors; i++)
+		if (sector[i].lotag == -1) sector[i].lotag = 0; // no way out of the level
+
+	for (i = 0; i < sector[n].wallnum; i++) {
+		x += (wall[sector[n].wallptr + i].x - wall[sector[n].wallptr].x) / sector[n].wallnum;
+		y += (wall[sector[n].wallptr + i].y - wall[sector[n].wallptr].y) / sector[n].wallnum;
+	}
+	x += wall[sector[n].wallptr].x;
+	y += wall[sector[n].wallptr].y;
+	// the middle of a sector with a bend or a hole can be outside it: step
+	// in from the middle of a wall then
+	for (i = 0; inside(x, y, n) != 1 && i < sector[n].wallnum; i++) {
+		int dx, dy;
+
+		w = sector[n].wallptr + i;
+		dx = wall[wall[w].point2].x - wall[w].x;
+		dy = wall[wall[w].point2].y - wall[w].y;
+		x = wall[w].x + dx / 2 - ksgn(dy) * 32;
+		y = wall[w].y + dy / 2 + ksgn(dx) * 32;
+	}
+	if (inside(x, y, n) != 1) return 0;
+
+	ud.god = 1;
+	p->timebeforeexit = 0;
+	p->posx = p->oposx = p->bobposx = x;
+	p->posy = p->oposy = p->bobposy = y;
+	p->posz = p->oposz = sector[n].floorz - PHEIGHT;
+	p->posxv = p->posyv = p->poszv = 0;
+	p->cursectnum = n;
+	p->ang = p->oang = way * 512 + 256;
+	p->horiz = p->ohoriz = 100;
+	setsprite(p->i, x, y, sector[n].floorz);
+	return 1;
+}

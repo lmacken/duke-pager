@@ -10,6 +10,8 @@
 //   --keys F:KEY[:N],.. press a key at frame F, for N frames (default 3)
 //   --buttons F:BUTTON[:N],..   the same for the Pager's buttons
 //   --monkey SEED       press buttons at random, the same ones for a seed
+//   --sweep WAYS        look into every sector of the level from its middle,
+//                       WAYS ways round, for two frames each, and stop
 //   --dump F,..         write what the panel is sent as DIR/frame-F.ppm, turned
 //                       the way it is looked at
 //   --dumpdir DIR       (default .)
@@ -52,6 +54,7 @@ static unsigned polls;                  // looks at the clock since the last fra
 static int opt_frames = -1, opt_hash, opt_state, opt_marks, opt_vibrate;
 static int opt_frametime = 40000;
 static unsigned opt_monkey;
+static int opt_sweep;
 static const char *opt_dumpdir = ".";
 static const char *opt_sndout;
 
@@ -142,6 +145,7 @@ int backend_args(int argc, char **argv)
 		else if (!strcmp(a, "--keys")) add_events(strdup(v), 0);
 		else if (!strcmp(a, "--buttons")) add_events(strdup(v), 1);
 		else if (!strcmp(a, "--monkey")) opt_monkey = atoi(v);
+		else if (!strcmp(a, "--sweep")) opt_sweep = atoi(v);
 		else if (!strcmp(a, "--hash")) opt_hash = atoi(v);
 		else if (!strcmp(a, "--state")) opt_state = atoi(v);
 		else if (!strcmp(a, "--dumpdir")) opt_dumpdir = v;
@@ -354,7 +358,33 @@ void backend_present(void)
 	mark(MARK_START);
 }
 
-void backend_tic(void) { }
+// The next view of the sweep, once the game is under way.
+static void sweep(void)
+{
+	static int sector, way, views, next;
+	int r;
+
+	if (pager_in_menu() || pager_tics < 30 || frames < next) return;
+	while ((r = pager_visit(sector, way)) == 0)
+		sector++;
+	if (r < 0) {
+		printf("sweep: %d views\n", views);
+		opt_frames = frames;
+		return;
+	}
+	views++;
+	next = frames + 2;
+	if (++way >= opt_sweep) {
+		way = 0;
+		sector++;
+	}
+}
+
+void backend_tic(void)
+{
+	if (opt_sweep)
+		sweep();
+}
 
 void backend_vibrate(int ms)
 {

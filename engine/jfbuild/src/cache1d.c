@@ -1240,10 +1240,23 @@ unsigned dfwrite(void *buffer, unsigned dasizeof, unsigned count, BFILE *fil)
 	return count;
 }
 
+	// Codes start at any bit, and a MIPS processor cannot load a word from any byte.
+static inline int lzwget(const unsigned char *p)
+{
+	int v;
+	memcpy(&v, p, 4);
+	return B_LITTLE32(v);
+}
+
+static inline void lzwor(unsigned char *p, int bits)
+{
+	int v = B_LITTLE32(lzwget(p) | bits);
+	memcpy(p, &v, 4);
+}
+
 static int lzwcompress(unsigned char *lzwinbuf, int uncompleng, unsigned char *lzwoutbuf)
 {
 	int i, addr, newaddr, addrcnt, zx;
-	int *intptr;
 	int bytecnt1, bitcnt, numbits, oneupnumbits;
 	short *shortptr;
 
@@ -1275,8 +1288,7 @@ static int lzwcompress(unsigned char *lzwinbuf, int uncompleng, unsigned char *l
 		lzwbuf2[addrcnt] = -1;
 		lzwbuf3[addrcnt] = -1;
 
-		intptr = (int *)&lzwoutbuf[bitcnt>>3];
-		intptr[0] |= B_LITTLE32(addr<<(bitcnt&7));
+		lzwor(&lzwoutbuf[bitcnt>>3], addr<<(bitcnt&7));
 		bitcnt += numbits;
 		if ((addr&((oneupnumbits>>1)-1)) > ((addrcnt-1)&((oneupnumbits>>1)-1)))
 			bitcnt--;
@@ -1285,8 +1297,7 @@ static int lzwcompress(unsigned char *lzwinbuf, int uncompleng, unsigned char *l
 		if (addrcnt > oneupnumbits) { numbits++; oneupnumbits <<= 1; }
 	} while ((bytecnt1 < uncompleng) && (bitcnt < (uncompleng<<3)));
 
-	intptr = (int *)&lzwoutbuf[bitcnt>>3];
-	intptr[0] |= B_LITTLE32(addr<<(bitcnt&7));
+	lzwor(&lzwoutbuf[bitcnt>>3], addr<<(bitcnt&7));
 	bitcnt += numbits;
 	if ((addr&((oneupnumbits>>1)-1)) > ((addrcnt-1)&((oneupnumbits>>1)-1)))
 		bitcnt--;
@@ -1307,7 +1318,6 @@ static int lzwuncompress(unsigned char *lzwinbuf, int compleng, unsigned char *l
 {
 	int strtot, currstr, numbits, oneupnumbits;
 	int i, dat, leng, bitcnt, outbytecnt;
-	int *intptr;
 	short *shortptr;
 
 	shortptr = (short *)lzwinbuf;
@@ -1322,8 +1332,7 @@ static int lzwuncompress(unsigned char *lzwinbuf, int compleng, unsigned char *l
 	numbits = 8; oneupnumbits = (1<<8);
 	do
 	{
-		intptr = (int *)&lzwinbuf[bitcnt>>3];
-		dat = ((B_LITTLE32(intptr[0])>>(bitcnt&7)) & (oneupnumbits-1));
+		dat = ((lzwget(&lzwinbuf[bitcnt>>3])>>(bitcnt&7)) & (oneupnumbits-1));
 		bitcnt += numbits;
 		if ((dat&((oneupnumbits>>1)-1)) > ((currstr-1)&((oneupnumbits>>1)-1)))
 			{ dat &= ((oneupnumbits>>1)-1); bitcnt--; }

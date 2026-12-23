@@ -3371,7 +3371,15 @@ if (!VOLUMEALL) {
                 if (ud.volume_number == 0 && ud.level_number == 7)
                     gametext(160,180,boardfilename,0,2+8+16);
 
+#ifdef PAGER
+                // no keyboard to type a name on: where it is and for how long
+                sprintf(buf, "E%dL%d %02d:%02d", ud.volume_number+1, ud.level_number+1,
+                    (ps[myconnectindex].player_par/(26*60))%100, (ps[myconnectindex].player_par/26)%60);
+                strcpy(ud.savegame[current_menu-360], buf);
+                x = 1;
+#else
                 x = strget((320>>1),184,&ud.savegame[current_menu-360][0],19, STRGET_NOECHO );
+#endif
 
                 if(x == -1)
                 {

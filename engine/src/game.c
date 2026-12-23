@@ -2375,7 +2375,7 @@ void displayrest(int smoothratio)
 
     i = pp->cursectnum;
 
-    show2dsector[i>>3] |= (1<<(i&7));
+    if (i >= 0) show2dsector[i>>3] |= (1<<(i&7));
     wal = &wall[sector[i].wallptr];
     for(j=sector[i].wallnum;j>0;j--,wal++)
     {
@@ -2975,7 +2975,12 @@ void displayrooms(short snum,int smoothratio)
         {
                 if (ud.screen_tilting) tang = p->rotscrnang; else tang = 0;
 
+#ifdef PAGER
+        // 640x640 would be four times the work of a level picture
+        if (1) {
+#else
         if (xres <= 320 && yres <= 240) {   // JBF 20030807: Increased tilted-screen quality
+#endif
             tiltcs = 1;
             tiltcx = 320;
             tiltcy = 200;
