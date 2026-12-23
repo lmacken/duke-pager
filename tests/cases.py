@@ -470,9 +470,9 @@ def _(lab, golden, notes):
 
 # ---- the payload script ----------------------------------------------------------------------------------
 
-def pager_stage(d, game="exit 0", grp="DUKE3D.GRP"):
+def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=()):
     """A folder that is the Pager as the payload sees it: every command and
-    service only adds a line to calls.txt."""
+    service only adds a line to calls.txt. The services in idle do not run."""
     def tool(path, body=""):
         path.write_text(f'#!/bin/bash\necho "$(basename "$0")${{*:+ $*}}" >> "{d}/calls.txt"\n{body}\n')
         path.chmod(0o755)
@@ -482,7 +482,7 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP"):
               "PINEAPPLE_PINEAPD_RESPAWN", "UI_TAKEOVER", "UI_RELEASE"):
         tool(d / "bin" / t)
     for s in ("php8-fpm", "nginx", "bluetoothd", "pineapplepager", "pineapd"):
-        tool(d / "initd" / s)
+        tool(d / "initd" / s, '[ "$1" != running ]' if s in idle else "")
     tool(d / "home/duke3d", f'[ -f DUKE3D.GRP ] || exit 9\necho "the last line"\n{game}')
     if grp:
         (d / "home" / grp).write_bytes(b"KenSilverman")
@@ -518,6 +518,18 @@ def _(lab, golden, notes):
     if c("duke3d" in calls, f"the game was not started: {calls}"):
         gave_back(c, calls)
     c(p.returncode == 0, f"exit {p.returncode}")
+    return c
+
+
+@case("payload-services")
+def _(lab, golden, notes):
+    """A service that did not run before the game does not run after it"""
+    c = Check()
+    p, calls = payload("payload-services", idle=("bluetoothd", "nginx"))
+    if c("duke3d" in calls, f"the game was not started: {calls}"):
+        after = calls[calls.index("duke3d"):]
+        for s, was in (("bluetoothd", 0), ("nginx", 0), ("php8-fpm", 1), ("pineapd", 1), ("pineapplepager", 1)):
+            c((f"{s} start" in after) == bool(was), f"{s} {'ran' if was else 'did not run'} before: {after}")
     return c
 
 

@@ -66,6 +66,14 @@ WAIT_FOR_INPUT >/dev/null 2>&1
 LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
 TOOK=
 
+# and which services run now: the others are not started after the game.
+# (A script that does not know "running" shows its help and says yes.)
+WERE=" "
+for s in php8-fpm nginx pineapd bluetoothd; do
+    "$INITD/$s" running >/dev/null 2>&1 && WERE="$WERE$s "
+done
+again() { case "$WERE" in *" $1 "*) "$INITD/$1" start 2>/dev/null & ;; esac; }
+
 # However this script ends from here on, the Pager gets its screen and its
 # services back, the motor is off and the lights are as they were. (bash
 # acts on a signal only once the game has ended: to stop a game that
@@ -80,12 +88,12 @@ restore() {
         # the screen back as well)
         UI_RELEASE >/dev/null 2>&1 || "$INITD/pineapplepager" restart 2>/dev/null
     elif [ "$TOOK" = service ]; then
-        "$INITD/php8-fpm" start 2>/dev/null &
-        "$INITD/nginx" start 2>/dev/null &
+        again php8-fpm
+        again nginx
         "$INITD/pineapplepager" start 2>/dev/null &
-        "$INITD/pineapd" start 2>/dev/null &
+        again pineapd
     fi
-    "$INITD/bluetoothd" start 2>/dev/null &
+    again bluetoothd
     TOOK=
 }
 trap restore EXIT
@@ -101,7 +109,8 @@ if [ "${TAKEOVER:-ui}" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1 &&
     PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
 else
     TOOK=service
-    # (the web interface of firmware 1.x; 2.0 and later have neither)
+    # (the web interface of firmware 1.x; later ones have these two only if
+    # something has installed them)
     "$INITD/php8-fpm" stop 2>/dev/null
     "$INITD/nginx" stop 2>/dev/null
     "$INITD/pineapplepager" stop 2>/dev/null
