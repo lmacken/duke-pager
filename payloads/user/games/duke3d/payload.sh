@@ -10,6 +10,9 @@
 #   scp DUKE3D.GRP root@172.16.52.1:/root/payloads/user/games/duke3d/
 # Settings, saved games and demos are kept here too.
 #
+# Copyright (C) 2026 Luke Macken. GNU General Public License version 2 or
+# later; see GPL.TXT, and NOTICE.txt for the game's own terms.
+#
 #   D-pad                walk and turn
 #   Red                  fire
 #   Green                open, press
@@ -29,6 +32,10 @@ ENGINE="$PAYLOAD_DIR/duke3d"
 # The Pager's own program is stopped for the game. (On newer firmware it can
 # lend its screen instead, but goes on dimming it: see the Doom payload.)
 : "${TAKEOVER:=service}"
+
+# The game is dark: the screen's light goes up to this for it, of 16, unless
+# the Pager's own setting is higher.
+: "${BRIGHT:=12}"
 
 fail() {
     LOG red "ERROR: $1"
@@ -66,6 +73,10 @@ WAIT_FOR_INPUT >/dev/null 2>&1
 LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
 TOOK=
 
+# the screen's light: as the Pager is set (now, it may be dimmed)
+: "${BACKLIGHT:=/sys/class/backlight/backlight_pwm/brightness}"
+LIGHT=$(uci -q get system.@pager[0].lcd_brightness 2>/dev/null || cat "$BACKLIGHT" 2>/dev/null)
+
 # and which services run now: the others are not started after the game.
 # (A script that does not know "running" shows its help and says yes.)
 WERE=" "
@@ -75,13 +86,14 @@ done
 again() { case "$WERE" in *" $1 "*) "$INITD/$1" start 2>/dev/null & ;; esac; }
 
 # However this script ends from here on, the Pager gets its screen and its
-# services back, the motor is off and the lights are as they were. (bash
+# services back, the motor is off and all lights are as they were. (bash
 # acts on a signal only once the game has ended: to stop a game that
 # hangs, kill the game.)
 restore() {
     trap - EXIT
     { echo 0 > /sys/class/gpio/vibrator/value; } 2>/dev/null
     for kv in $LEDS; do { echo "${kv##*=}" > "${kv%=*}"; } 2>/dev/null; done
+    [ -n "$LIGHT" ] && { echo "$LIGHT" > "$BACKLIGHT"; } 2>/dev/null
     if [ "$TOOK" = ui ]; then
         PINEAPPLE_PINEAPD_RESPAWN on >/dev/null 2>&1
         # (should the Pager's program not answer, starting it again gives
@@ -117,6 +129,7 @@ else
     "$INITD/pineapd" stop 2>/dev/null
 fi
 sleep 0.5
+[ "${LIGHT:-$BRIGHT}" -lt "$BRIGHT" ] 2>/dev/null && { echo "$BRIGHT" > "$BACKLIGHT"; } 2>/dev/null
 # <<< from here on the Pager gets them back however this ends <<<
 
 "$ENGINE" >"$GAME_LOG" 2>&1

@@ -470,9 +470,10 @@ def _(lab, golden, notes):
 
 # ---- the payload script ----------------------------------------------------------------------------------
 
-def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=()):
+def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6):
     """A folder that is the Pager as the payload sees it: every command and
-    service only adds a line to calls.txt. The services in idle do not run."""
+    service only adds a line to calls.txt. The services in idle do not run.
+    The screen's light is a file, and the game notes what it says."""
     def tool(path, body=""):
         path.write_text(f'#!/bin/bash\necho "$(basename "$0")${{*:+ $*}}" >> "{d}/calls.txt"\n{body}\n')
         path.chmod(0o755)
@@ -483,7 +484,9 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=()):
         tool(d / "bin" / t)
     for s in ("php8-fpm", "nginx", "bluetoothd", "pineapplepager", "pineapd"):
         tool(d / "initd" / s, '[ "$1" != running ]' if s in idle else "")
-    tool(d / "home/duke3d", f'[ -f DUKE3D.GRP ] || exit 9\necho "the last line"\n{game}')
+    tool(d / "home/duke3d", f'[ -f DUKE3D.GRP ] || exit 9\necho "the last line"\n'
+         f'echo "light $(cat "{d}/light")" >> "{d}/calls.txt"\n{game}')
+    (d / "light").write_text(f"{light}\n")
     if grp:
         (d / "home" / grp).write_bytes(b"KenSilverman")
 
@@ -494,8 +497,9 @@ def payload(name, **stage):
         shutil.rmtree(d)
     pager_stage(d, **stage)
     env = dict(os.environ, _PAYLOAD_HOME=str(d / "home"), INITD=str(d / "initd"),
-               TMPDIR=str(d), PATH=f"{d}/bin:{os.environ['PATH']}")
+               BACKLIGHT=str(d / "light"), TMPDIR=str(d), PATH=f"{d}/bin:{os.environ['PATH']}")
     env.pop("TAKEOVER", None)
+    env.pop("BRIGHT", None)
     script = ENGINE.parent / "payloads/user/games/duke3d/payload.sh"
     p = subprocess.run(["bash", str(script)], env=env, timeout=30, capture_output=True, text=True)
     time.sleep(.3)                      # what it starts in the background
@@ -530,6 +534,18 @@ def _(lab, golden, notes):
         after = calls[calls.index("duke3d"):]
         for s, was in (("bluetoothd", 0), ("nginx", 0), ("php8-fpm", 1), ("pineapd", 1), ("pineapplepager", 1)):
             c((f"{s} start" in after) == bool(was), f"{s} {'ran' if was else 'did not run'} before: {after}")
+    return c
+
+
+@case("payload-light")
+def _(lab, golden, notes):
+    """The screen is brighter for the game, never darker, and afterwards as it was, also after a crash"""
+    c = Check()
+    for light, want, game in ((6, 12, "exit 0"), (6, 12, "kill -SEGV $$"), (14, 14, "exit 0")):
+        p, calls = payload("payload-light", light=light, game=game)
+        c(f"light {want}" in calls, f"set to {light}, in the game it is not {want}: {calls}")
+        now = (WORK / "run/payload-light/light").read_text().strip()
+        c(now == str(light), f"set to {light}, afterwards it is {now} ({game})")
     return c
 
 

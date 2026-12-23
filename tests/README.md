@@ -42,7 +42,7 @@ this repository.
 | `sound-shots` | shots are heard, in the band the buzzer can play, and do not clip |
 | `perf-*` | what a frame costs over all sectors of four levels, and the frame rate that makes |
 | `device` | the program that goes on the Pager, with a file for a panel and a pipe for buttons |
-| `payload*` | the payload script, against stand-ins for the Pager's commands: what it stops it starts again, and nothing else |
+| `payload*` | the payload script, against stand-ins for the Pager's commands: what it stops it starts again, and nothing else; the screen is brighter for the game only |
 | `asan-*` | everything above that is played, once more on this machine under the address and undefined behaviour sanitizers |
 
 ## The frame rate is an estimate
