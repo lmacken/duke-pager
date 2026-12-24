@@ -58,8 +58,15 @@ if [ ! -f DUKE3D.GRP ]; then
 fi
 [ -f DUKE3D.GRP ] || fail "copy DUKE3D.GRP to $PAYLOAD_DIR first"
 
-LOG "Duke Nukem 3D"
-LOG "Red fires, Green opens doors, Red and Green at once is the menu. Press any button..."
+# (no more and no longer lines than the Doom payload shows: 8 of 34)
+LOG "Duke Nukem 3D
+D-pad=Move  Red=Fire  Green=Open
+Green+Up=Jump  Green+Down=Crouch
+Green+L/R=Strafe  Green+Pwr=Save
+Power=Weapon  Power+Down=Previous
+Power+L/R=Item  Hold Power=Use it
+Power+Up=Map  Red+Green=Menu
+Press any button to start..."
 WAIT_FOR_INPUT >/dev/null 2>&1
 
 # >>> the screen, the buttons and the buzzer go to the game >>>

@@ -987,6 +987,9 @@ def _(lab, golden, notes):
     """The payload stops the Pager's program for the game and starts it again"""
     c = Check()
     p, calls = payload("payload", grp="duke3d.grp")
+    if c("LOG Duke Nukem 3D" in calls and "WAIT_FOR_INPUT" in calls, f"nothing is said first: {calls}"):
+        said = calls[calls.index("LOG Duke Nukem 3D"):calls.index("WAIT_FOR_INPUT")]
+        c(len(said) <= 8 and all(len(x) <= 34 for x in said[1:]), f"too much for the Pager's screen: {said}")
     if c("duke3d" in calls, f"the game was not started: {calls}"):
         gave_back(c, calls)
     c(p.returncode == 0, f"exit {p.returncode}")
