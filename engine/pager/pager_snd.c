@@ -31,7 +31,7 @@ static void (*mix)(void);
 // The Doom port puts its effects in at 1600. A voice of Duke's is about twice
 // as loud to begin with, more of them play at a time, and with more than this
 // the night air of the first level is as loud as a shot. Chosen by looking at
-// the levels; nobody has listened to it on a Pager yet.
+// how loud the two come out.
 int pager_snd_drive = 300;
 
 int PagerDrv_GetError(void) { return error; }

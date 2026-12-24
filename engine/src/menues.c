@@ -2290,8 +2290,10 @@ if (!VOLUMEALL) {
             break;
 
         case 3:
+#ifndef PAGER   // the Pager's buttons press the keys as they are by default
             cmenu(202);
             changesmade = -1;
+#endif
             break;
 
         case 4:
@@ -2304,7 +2306,11 @@ if (!VOLUMEALL) {
         menutext(160,c,0,0,"GAME OPTIONS");
         menutext(160,c+18,0,0,"SOUND OPTIONS");
         menutext(160,c+18+18,0,0,"VIDEO SETTINGS");
+#ifdef PAGER
+        menutext(160,c+18+18+18,0,1,"INPUT SETTINGS");
+#else
         menutext(160,c+18+18+18,0,0,"INPUT SETTINGS");
+#endif
         if (!NAM) {
 #ifndef AUSTRALIA
         menutext(160,c+18+18+18+18,0,0,"PARENTAL LOCK");

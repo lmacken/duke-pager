@@ -255,42 +255,6 @@ static void open_inputs(void)
 	closedir(d);
 }
 
-static int button_of(int code)
-{
-	switch (code) {
-	case KEY_UP:    return PB_UP;
-	case KEY_DOWN:  return PB_DOWN;
-	case KEY_LEFT:  return PB_LEFT;
-	case KEY_RIGHT: return PB_RIGHT;
-	case BTN_SOUTH: return PB_RED;
-	case BTN_EAST:  return PB_GREEN;
-	case KEY_POWER: return PB_POWER;
-	}
-	return -1;
-}
-
-// A USB keyboard's keys, by the codes the game knows: Linux's are those of
-// the first PC keyboards, and so are the game's, up to 88.
-static int scancode_of(int code)
-{
-	switch (code) {
-	case KEY_UP:        return 0xc8;
-	case KEY_DOWN:      return 0xd0;
-	case KEY_LEFT:      return 0xcb;
-	case KEY_RIGHT:     return 0xcd;
-	case KEY_RIGHTCTRL: return 0x9d;
-	case KEY_RIGHTALT:  return 0xb8;
-	case KEY_KPENTER:   return 0x9c;
-	case KEY_HOME:      return 0xc7;
-	case KEY_END:       return 0xcf;
-	case KEY_PAGEUP:    return 0xc9;
-	case KEY_PAGEDOWN:  return 0xd1;
-	case KEY_INSERT:    return 0xd2;
-	case KEY_DELETE:    return 0xd3;
-	}
-	return code <= 88 ? code : 0;
-}
-
 static int vib = -1;
 static int64_t vib_until;
 
@@ -299,7 +263,7 @@ void backend_poll(void)
 	static int64_t last;
 	struct input_event ev[16];
 	int64_t now = now_ns();
-	int i, j, n, k;
+	int i, j, n;
 
 	if (vib_until && now >= vib_until) {
 		vib_until = 0;
@@ -312,13 +276,8 @@ void backend_poll(void)
 		while ((n = read(inputs[i].fd, ev, sizeof(ev))) > 0)
 			for (j = 0; j < n / (int)sizeof(ev[0]); j++) {
 				if (ev[j].type != EV_KEY || ev[j].value > 1) continue;
-				if (!inputs[i].keyboard) {
-					k = button_of(ev[j].code);
-					if (k >= 0) pager_button(k, ev[j].value, backend_usec() / 1000);
-				} else {
-					k = scancode_of(ev[j].code);
-					if (k) pager_key(k, ev[j].value);
-				}
+				pager_event(inputs[i].keyboard, ev[j].code, ev[j].value,
+					backend_usec() / 1000);
 			}
 }
 
@@ -361,6 +320,8 @@ static void set_mask(struct snd_pcm_hw_params *p, int n, unsigned bit)
 	m->bits[bit >> 5] = 1u << (bit & 31);
 }
 
+// Without a buzzer the game is silent, but not without sounds: it waits for some
+// of them to end, and would wait for ever if nothing played them.
 int backend_snd_init(void)
 {
 	struct snd_pcm_hw_params p;
@@ -371,9 +332,9 @@ int backend_snd_init(void)
 	// Not blocking, for the open only: with something else playing on it the
 	// kernel would keep the game waiting here until that is done.
 	pcm = open(opt_pcm, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
-	if (pcm < 0) {                  // busy, or older firmware: the game is silent
+	if (pcm < 0) {                  // busy, or older firmware
 		fprintf(stderr, "duke: %s: %s (no sound)\n", opt_pcm, strerror(errno));
-		return -1;
+		return 0;
 	}
 	fcntl(pcm, F_SETFL, fcntl(pcm, F_GETFL) & ~O_NONBLOCK);
 
@@ -402,10 +363,9 @@ int backend_snd_init(void)
 
 	if (ioctl(pcm, SNDRV_PCM_IOCTL_HW_PARAMS, &p) < 0 ||
 	    ioctl(pcm, SNDRV_PCM_IOCTL_SW_PARAMS, &sw) < 0) {
-		fprintf(stderr, "duke: %s: %s\n", opt_pcm, strerror(errno));
+		fprintf(stderr, "duke: %s: %s (no sound)\n", opt_pcm, strerror(errno));
 		close(pcm);
 		pcm = -1;
-		return -1;
 	}
 	return 0;
 }
@@ -438,7 +398,7 @@ static void *snd_main(void *arg)
 	(void)arg;
 	no_signals();
 	while (!snd_quit) {
-		if (!pager_snd_period(out)) {
+		if (!pager_snd_period(out) || pcm < 0) {
 			if (streaming) {
 				ioctl(pcm, SNDRV_PCM_IOCTL_DRAIN);
 				streaming = 0;
@@ -450,13 +410,20 @@ static void *snd_main(void *arg)
 		}
 		if (!streaming) {
 			// the fade at the start is over silence, not over the sound
-			if (ioctl(pcm, SNDRV_PCM_IOCTL_PREPARE) < 0) break;
-			if (snd_write(silence, SND_PERIOD * PERIODS) < 0) break;
+			if (ioctl(pcm, SNDRV_PCM_IOCTL_PREPARE) < 0 ||
+			    snd_write(silence, SND_PERIOD * PERIODS) < 0) goto lost;
 			streaming = 1;
 		}
-		if (snd_write(out, SND_PERIOD) < 0) break;
+		if (snd_write(out, SND_PERIOD) < 0) goto lost;
+		continue;
+lost:
+		fprintf(stderr, "duke: %s: %s (no more sound)\n", opt_pcm, strerror(errno));
+		close(pcm);
+		pcm = -1;
+		streaming = 0;
+		next = now_ns();
 	}
-	ioctl(pcm, SNDRV_PCM_IOCTL_DROP);
+	if (pcm >= 0) ioctl(pcm, SNDRV_PCM_IOCTL_DROP);
 	return NULL;
 }
 

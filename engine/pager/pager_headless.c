@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <linux/input-event-codes.h>
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
@@ -47,7 +48,10 @@
 #define PR_MARK 0x444f4f4d
 enum { MARK_INIT, MARK_START, MARK_END };
 
-static uint16_t panel[PANEL_W * PANEL_H];
+// Three images in turn, as on the Pager: the one that is being drawn still has
+// what was shown three frames ago, and not the last picture.
+static uint16_t images[3][PANEL_W * PANEL_H] __attribute__((aligned(32)));
+static uint16_t *panel = images[0];     // the one being drawn
 static uint64_t vclock;                 // microseconds
 static int frames;                      // shown so far
 static unsigned polls;                  // looks at the clock since the last frame
@@ -65,16 +69,21 @@ static event *events;
 static int nevents;
 static int *dumps, ndumps;
 
+// By the numbers that the kernel gives them, so that a run goes through what
+// makes game keys of those on the Pager as well.
 static const struct { const char *name; int code; } names[] = {
-	{ "up", sc_UpArrow }, { "down", sc_DownArrow }, { "left", sc_LeftArrow },
-	{ "right", sc_RightArrow }, { "enter", sc_Enter }, { "esc", sc_Escape },
-	{ "space", sc_Space }, { "ctrl", sc_LeftControl }, { "alt", sc_LeftAlt },
-	{ "shift", sc_LeftShift }, { "tab", 0x0f }, { "f1", 0x3b }, { "f2", 0x3c },
-	{ "f3", 0x3d }, { "f4", 0x3e }, { "f5", 0x3f }, { "f6", 0x40 }, { "f7", 0x41 },
-	{ "f8", 0x42 }, { "f9", 0x43 }, { "f10", 0x44 }, { "f11", 0x57 }, { "f12", 0x58 },
+	{ "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT },
+	{ "enter", KEY_ENTER }, { "esc", KEY_ESC }, { "space", KEY_SPACE }, { "tab", KEY_TAB },
+	{ "ctrl", KEY_LEFTCTRL }, { "alt", KEY_LEFTALT }, { "shift", KEY_LEFTSHIFT },
+	{ "rctrl", KEY_RIGHTCTRL }, { "h", KEY_H },
+	{ "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 },
+	{ "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }, { "f9", KEY_F9 }, { "f10", KEY_F10 },
+	{ "f11", KEY_F11 }, { "f12", KEY_F12 },
 };
 static const char *buttons[PB_COUNT] =
 	{ "up", "down", "left", "right", "red", "green", "power" };
+static const int button_keys[PB_COUNT] =
+	{ KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, BTN_SOUTH, BTN_EAST, KEY_POWER };
 
 static void die(const char *what, const char *arg)
 {
@@ -317,8 +326,7 @@ void backend_poll(void)
 
 		if (on == e->down) continue;
 		e->down = on;
-		if (e->button) pager_button(e->what, on, vclock / 1000);
-		else pager_key(e->what, on);
+		pager_event(!e->button, e->button ? button_keys[e->what] : e->what, on, vclock / 1000);
 	}
 	if (opt_monkey)
 		monkey();
@@ -361,6 +369,7 @@ static void dump(void)
 
 void backend_present(void)
 {
+	static int turn;
 	char line[512];
 	int i;
 
@@ -375,6 +384,8 @@ void backend_present(void)
 	for (i = 0; i < ndumps; i++)
 		if (dumps[i] == frames)
 			dump();
+	turn = (turn + 1) % 3;
+	panel = images[turn];
 	vclock += opt_frametime;
 	next_frame();
 	mark(MARK_START);

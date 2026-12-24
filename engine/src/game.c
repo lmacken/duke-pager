@@ -8357,6 +8357,7 @@ void closedemowrite(void)
             ud.recstat = ud.m_recstat = 0;
         }
         fclose(frecfilep);
+        frecfilep = NULL;   // or it is closed again on the way out
     }
 }
 

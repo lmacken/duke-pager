@@ -27,6 +27,7 @@
 #include "direct.h"
 
 int displaycnt = 1;
+extern int nextvoxid;
 
 static unsigned char *frame;
 
@@ -143,8 +144,8 @@ int initinput(void)
 }
 
 void uninitinput(void) { }
-const char *getkeyname(int num) { (void)num; return NULL; }
-const char *getjoyname(int what, int num) { (void)what; (void)num; return NULL; }
+const char *getkeyname(int num) { (void)num; return ""; }
+const char *getjoyname(int what, int num) { (void)what; (void)num; return ""; }
 int initmouse(void) { return -1; }
 void uninitmouse(void) { }
 void grabmouse(int a) { (void)a; }
@@ -324,6 +325,7 @@ static void direct_end(void)
 void direct_begin(int same)
 {
 	if (direct_how == DRAW_SCREEN || direct || offscreenrendering) return;
+	if (nextvoxid) return;  // drawslab() has no twin: nothing in the game has voxels
 	if (same && !shown) return;
 	direct_newpalette();
 	direct_image = backend_frame();

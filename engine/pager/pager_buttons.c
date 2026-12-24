@@ -23,6 +23,8 @@
 // Copyright (C) 2026 Luke Macken
 // GNU General Public License version 2 or later; see GPL.TXT.
 
+#include <linux/input-event-codes.h>
+
 #include "pager.h"
 #include "compat.h"
 #include "types.h"
@@ -262,6 +264,55 @@ void pager_button(int b, int on, unsigned now)
 		break;
 	}
 }
+
+// ---- what the kernel calls them ----------------------------------------------------
+
+static int button_of(int code)
+{
+	switch (code) {
+	case KEY_UP:    return PB_UP;
+	case KEY_DOWN:  return PB_DOWN;
+	case KEY_LEFT:  return PB_LEFT;
+	case KEY_RIGHT: return PB_RIGHT;
+	case BTN_SOUTH: return PB_RED;
+	case BTN_EAST:  return PB_GREEN;
+	case KEY_POWER: return PB_POWER;
+	}
+	return -1;
+}
+
+// A USB keyboard's keys, by the codes the game knows: Linux's are those of
+// the first PC keyboards, and so are the game's, up to 88.
+static int scancode_of(int code)
+{
+	switch (code) {
+	case KEY_UP:        return 0xc8;
+	case KEY_DOWN:      return 0xd0;
+	case KEY_LEFT:      return 0xcb;
+	case KEY_RIGHT:     return 0xcd;
+	case KEY_RIGHTCTRL: return 0x9d;
+	case KEY_RIGHTALT:  return 0xb8;
+	case KEY_KPENTER:   return 0x9c;
+	case KEY_HOME:      return 0xc7;
+	case KEY_END:       return 0xcf;
+	case KEY_PAGEUP:    return 0xc9;
+	case KEY_PAGEDOWN:  return 0xd1;
+	case KEY_INSERT:    return 0xd2;
+	case KEY_DELETE:    return 0xd3;
+	}
+	return code <= 88 ? code : 0;
+}
+
+// A key or a button of an input device, by Linux's number for it.
+void pager_event(int keyboard, int code, int on, unsigned now)
+{
+	int k = keyboard ? scancode_of(code) : button_of(code);
+
+	if (keyboard && k > 0) pager_key(k, on);
+	if (!keyboard && k >= 0) pager_button(k, on, now);
+}
+
+// ---- and as time goes by -----------------------------------------------------------
 
 void pager_buttons_tick(unsigned now)
 {

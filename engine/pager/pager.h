@@ -39,7 +39,7 @@ int  backend_args(int argc, char **argv);
 void backend_init(void);                    // panel and input ready, or exit
 void backend_exit(void);                    // give them back; may be called twice
 uint64_t backend_usec(void);                // time since some moment
-void backend_poll(void);                    // calls pager_key / pager_button
+void backend_poll(void);                    // calls pager_event
 uint16_t *backend_frame(void);              // PANEL_W x PANEL_H to draw into
 void backend_present(void);                 // that image is finished
 void backend_tic(void);                     // the game has moved by one tic
@@ -55,6 +55,7 @@ void pager_blit(const unsigned char *src, int pitch, uint16_t *panel);
 // ---- pager_buttons.c -----------------------------------------------------------
 
 enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_RED, PB_GREEN, PB_POWER, PB_COUNT };
+void pager_event(int keyboard, int code, int down, unsigned now_ms); // Linux's KEY_*, BTN_*
 void pager_button(int button, int down, unsigned now_ms);
 void pager_buttons_tick(unsigned now_ms);
 

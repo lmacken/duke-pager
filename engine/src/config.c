@@ -254,7 +254,6 @@ void CONFIG_SetDefaults( void )
     MusicToggle = 0;
     MusicDevice = -1;
     UseMouse = UseJoystick = 0;
-    ud.auto_run = 1;
     ud.screen_size = 4;
 #endif
 

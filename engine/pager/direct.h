@@ -14,7 +14,12 @@
 // That is a level's view when it fills the screen, with everything drawn over
 // it. Titles, the full map, a smaller view and pictures of the engine's that
 // are drawn into a tile (cameras, a tilted view, the one kept with a saved
-// game) go the old way, and the two can take turns from frame to frame.
+// game) go the old way, and the two can take turns from frame to frame. So
+// does everything once there are voxels, which the game itself has none of.
+//
+// Where the engine leaves a hole, which now and then is a pixel or a few where
+// walls meet, the old way shows the last picture through it. Here it is the one
+// that this image had, from three pictures ago.
 //
 // This file has been added to Ken Silverman's original release
 // in 2026 by Luke Macken, for the WiFi Pineapple Pager
