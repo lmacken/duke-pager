@@ -29,6 +29,7 @@ Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
 #ifdef PAGER
 void pager_quotes(void);
 int pager_smoothratio(int ticks, int per);
+void pager_view(void);
 #endif
 #include "duke3d.h"
 
@@ -2324,21 +2325,19 @@ void moveclouds(void)
     }
 }
 
-void displayrest(int smoothratio)
+// The palette for the player's eyes, and what it is tinted with: returns
+// whether it is.
+static int screentint(struct player_struct *pp, unsigned char *tintr, unsigned char *tintg,
+    unsigned char *tintb, unsigned char *tintf)
 {
-    int a, i, j;
-    unsigned char fader=0,fadeg=0,fadeb=0,fadef=0,tintr=0,tintg=0,tintb=0,tintf=0,dotint=0;
+    unsigned char fader=0,fadeg=0,fadeb=0,fadef=0,dotint=0;
 
-    struct player_struct *pp;
-    walltype *wal;
-    int cposx,cposy,cang;
-
-    pp = &ps[screenpeek];
+    *tintr = *tintg = *tintb = *tintf = 0;
 
     // this takes care of fullscreen tint for OpenGL
     if (POLYMOST_RENDERMODE_POLYGL()) {
-        if (pp->palette == waterpal) tintr=0,tintg=0,tintb=63,tintf=8;
-        else if (pp->palette == slimepal) tintr=0,tintg=63,tintb=0,tintf=8;
+        if (pp->palette == waterpal) *tintr=0,*tintg=0,*tintb=63,*tintf=8;
+        else if (pp->palette == slimepal) *tintr=0,*tintg=63,*tintb=0,*tintf=8;
     }
 
     // this does pain tinting etc from the CON
@@ -2367,12 +2366,39 @@ void displayrest(int smoothratio)
         fadef = pp->loogcnt>>1;
         dotint = 1;
     }
-    if (fadef > tintf) {
-        tintr = fader;
-        tintg = fadeg;
-        tintb = fadeb;
-        tintf = fadef;
+    if (fadef > *tintf) {
+        *tintr = fader;
+        *tintg = fadeg;
+        *tintb = fadeb;
+        *tintf = fadef;
     }
+    return *tintf > 0 || dotint;
+}
+
+#ifdef PAGER
+// A view that is drawn in the panel's colours has to know them before it is
+// drawn, and not when it is shown.
+static void beginview(void)
+{
+    unsigned char r, g, b, f;
+
+    if (screentint(&ps[screenpeek],&r,&g,&b,&f)) palto(r,g,b,f|128);
+    pager_view();
+}
+#endif
+
+void displayrest(int smoothratio)
+{
+    int a, i, j;
+    unsigned char tintr,tintg,tintb,tintf,dotint;
+
+    struct player_struct *pp;
+    walltype *wal;
+    int cposx,cposy,cang;
+
+    pp = &ps[screenpeek];
+
+    dotint = screentint(pp,&tintr,&tintg,&tintb,&tintf);
 
     if(ud.show_help)
     {
@@ -2919,6 +2945,19 @@ void se40code(int x,int y,int z,int a,int h, int smoothratio)
 
 static int oyrepeat=-1;
 
+// How much larger than the screen a tilted view has to be to leave no corner
+// out, for an angle of up to 45 degrees. 8 is half the width of a 4:3 screen,
+// 5 half the height of one in 320x200 (and 6 of one with square pixels).
+static int tiltzoom(int ang)
+{
+#ifdef PAGER
+    // or the corners show what was there before, on a screen this wide
+    if (widescreen)
+        return mulscale16(sintable[ang+512]*8,divscale16(xdim*3,ydim*4)) + sintable[ang]*6;
+#endif
+    return sintable[ang+512]*8 + sintable[ang]*5L;
+}
+
 void displayrooms(short snum,int smoothratio)
 {
     int cposx,cposy,cposz,dst,j,fz,cz;
@@ -3024,7 +3063,7 @@ void displayrooms(short snum,int smoothratio)
                 }
 
                 i = (tang&511); if (i > 256) i = 512-i;
-                i = sintable[i+512]*8 + sintable[i]*5L;
+                i = tiltzoom(i);
                 setaspect(i>>1,yxaspect);
         }
 #if USE_POLYMOST
@@ -3146,7 +3185,7 @@ void displayrooms(short snum,int smoothratio)
             setviewback();
             picanm[TILE_TILT] &= 0xff0000ff;
                 i = (tang&511); if (i > 256) i = 512-i;
-                i = sintable[i+512]*8 + sintable[i]*5L;
+                i = tiltzoom(i);
                 if ((1-ud.detail) == 0) i >>= 1;
             i>>=(tiltcs-1); // JBF 20030807
                 rotatesprite(160<<16,100<<16,i,tang+512,TILE_TILT,0,0,4+2+64,windowx1,windowy1,windowx2,windowy2);
@@ -8139,6 +8178,9 @@ if (!VOLUMEALL) {
         else
             i = 65536;
 
+#ifdef PAGER
+        beginview();
+#endif
         displayrooms(screenpeek,i);
         displayrest(i);
 
@@ -8416,6 +8458,9 @@ int playback(void)
             nonsharedkeys();
 
             j = SMOOTHRATIO(lockclock);
+#ifdef PAGER
+            beginview();
+#endif
             displayrooms(screenpeek,j);
             displayrest(j);
 

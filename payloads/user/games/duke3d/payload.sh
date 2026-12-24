@@ -28,7 +28,8 @@
 #   Red + Green at once  menu (with the D-pad let go): Load Game, Quit Game
 #
 # With an empty file called fpslog beside it, the game writes down once a second
-# how fast it runs: fps.log.
+# how fast it runs: fps.log. With one called classic, it draws light in the 256
+# colours the game had in 1996.
 
 PAYLOAD_DIR="/root/payloads/user/games/duke3d"
 [ -n "$_PAYLOAD_HOME" ] && [ -f "$_PAYLOAD_HOME/duke3d" ] && PAYLOAD_DIR="$_PAYLOAD_HOME"
@@ -138,9 +139,10 @@ sleep 0.5
 [ "${LIGHT:-$BRIGHT}" -lt "$BRIGHT" ] 2>/dev/null && { echo "$BRIGHT" > "$BACKLIGHT"; } 2>/dev/null
 # <<< from here on the Pager gets them back however this ends <<<
 
-FPS=()
-[ -e fpslog ] && FPS=(--fpslog "$GAME_LOG.fps")
-"$ENGINE" "${FPS[@]}" >"$GAME_LOG" 2>&1
+ARGS=()
+[ -e fpslog ] && ARGS+=(--fpslog "$GAME_LOG.fps")
+[ -e classic ] && ARGS+=(--draw direct)
+"$ENGINE" "${ARGS[@]}" >"$GAME_LOG" 2>&1
 RC=$?
 [ -e fpslog ] && mv "$GAME_LOG.fps" fps.log 2>/dev/null
 

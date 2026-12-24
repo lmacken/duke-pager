@@ -6,6 +6,7 @@
 #include "duke3d.h"
 #include "pager.h"
 #include "pager_game.h"
+#include "direct.h"
 
 int pager_tics;
 
@@ -50,6 +51,17 @@ void pager_game_tic(void)
 		backend_vibrate(now <= 0 ? 400 : 40 + 6 * min(health - now, 30));
 	health = now;
 	backend_tic();
+}
+
+// Draw it straight into the panel's image, if it is going to fill it.
+void pager_view(void)
+{
+	if (ud.overhead_on == 2 || windowx1 > 0 || windowy1 > 0 ||
+	    windowx2 < xdim - 1 || windowy2 < ydim - 1)
+		return;
+	// (Outside the map the game draws no view, and what was there stays. The
+	// help pages are not as wide as the screen, and it stays beside them.)
+	direct_begin(ps[screenpeek].cursectnum < 0 || ud.show_help);
 }
 
 // What the game says about keys that the Pager does not have. Only what is

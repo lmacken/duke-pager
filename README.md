@@ -20,7 +20,9 @@ build it yourself, with two commands, and copy it over by USB.
 ## 💥 What you get
 
 - 🖥️ **A sharp, full-screen picture** at the panel's own 480×222
-- ⚡ **About 25 frames a second** (an estimate), which is as fast as the panel goes
+- ⚡ **25 frames a second**, measured on a Pager, which is as fast as the panel goes
+- 🌈 **Smooth light**: Duke's own colours, without the stripes and blotches that 256 of
+  them make in the dark
 - 🔫 **All six levels** of the shareware episode, *L.A. Meltdown*
 - 🎮 **Six buttons that do it all**: fire while you sidestep, jump, crouch, items, map
 - 🔊 **Sound effects** through the Pager's buzzer (no music)
@@ -103,6 +105,8 @@ In menus and for questions, 🟢 is **yes** and 🔴 is **no**.
 - 💾 **Save often.** Green + Power: a short pause, and no name to type.
 - ⏱️ **How fast is it?** Put an empty file called `fpslog` in the game's folder on the
   Pager. After you quit, `fps.log` is next to it.
+- 🕹️ **Rather like 1996?** An empty file called `classic` in the same place brings the
+  256 colours back.
 
 ## 🔒 Why there is no download
 
@@ -147,7 +151,8 @@ issue.
 
 - The game, its libraries, and what was written for the Pager: GNU GPL, version
   2 or later.
-- `engine/jfbuild/` and `engine/pager/pager_layer.c`: the Build engine's licence.
+- `engine/jfbuild/`, and in `engine/pager/` `pager_layer.c` and `direct*`: the Build
+  engine's licence.
 - The pictures of the game in `img/` show Duke Nukem 3D, © 1996 3D Realms
   Entertainment. They are here to show what this is, and are not under the GPL.
 

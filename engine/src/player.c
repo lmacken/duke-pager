@@ -22,11 +22,15 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 Original Source: 1996 - Todd Replogle
 Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 Modifications for JonoF's port by Jonathon Fowler (jf@jonof.id.au)
+Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
 */
 //-------------------------------------------------------------------------
 
 // Savage Baggage Masters
 
+#ifdef PAGER
+void direct_fade(int on);
+#endif
 #include "duke3d.h"
 
 //#define WITHMAPDUMPSLASH
@@ -55,8 +59,14 @@ void setpal(struct player_struct *p)
 void fadepal(int r, int g, int b, int start, int end, int step)
 {
 	if (POLYMOST_RENDERMODE_POLYGL()) return;
+#ifdef PAGER
+	direct_fade(1);
+#endif
 	if (step > 0) for (; start < end; start += step) palto(r,g,b,start);
 	else for (; start >= end; start += step) palto(r,g,b,start);
+#ifdef PAGER
+	direct_fade(0);
+#endif
 }
 
 void incur_damage( struct player_struct *p )

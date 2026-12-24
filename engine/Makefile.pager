@@ -49,7 +49,7 @@ SRCS := \
     talltextfont.c smalltextfont.c version.c) \
   $(addprefix jfaudiolib/src/,drivers.c fx_man.c cd.c multivoc.c mix.c mixst.c \
     pitch.c vorbis.c music.c midi.c driver_nosound.c asssys.c) \
-  $(addprefix pager/,pager_layer.c pager_blit.c pager_buttons.c pager_snd.c \
+  $(addprefix pager/,pager_layer.c pager_blit.c direct.c pager_buttons.c pager_snd.c \
     pager_game.c $(if $(HEADLESS),pager_headless.c,pager_device.c))
 OBJS := $(SRCS:%.c=$(B)/%.o)
 

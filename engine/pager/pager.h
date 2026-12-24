@@ -47,6 +47,7 @@ void backend_vibrate(int ms);
 
 // ---- pager_blit.c --------------------------------------------------------------
 
+extern uint16_t pager_pal16[256];           // the palette in the panel's colours
 void pager_setpalette(const unsigned char *rgbx, int stride);
 // src is 480x222, pitch bytes a row
 void pager_blit(const unsigned char *src, int pitch, uint16_t *panel);
@@ -64,5 +65,6 @@ int  pager_in_menu(void);                   // the buttons work a menu, or a que
 int  pager_weapon_ready(void);               // it can be changed now
 void pager_game_tic(void);                  // called by the game after each tic
 void pager_quotes(void);                    // and once it has read its scripts
+void pager_view(void);                      // and before it draws a level for the screen
 
 #endif

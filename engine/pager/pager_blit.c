@@ -10,14 +10,14 @@
 
 #include "pager.h"
 
-static uint16_t pal16[256];
+uint16_t pager_pal16[256];
 
 void pager_setpalette(const unsigned char *rgbx, int stride)
 {
 	int i;
 
 	for (i = 0; i < 256; i++, rgbx += stride)
-		pal16[i] = ((rgbx[0] & 0xf8) << 8) | ((rgbx[1] & 0xfc) << 3) | (rgbx[2] >> 3);
+		pager_pal16[i] = ((rgbx[0] & 0xf8) << 8) | ((rgbx[1] & 0xfc) << 3) | (rgbx[2] >> 3);
 }
 
 // A colour of the palette. On the Pager this is the DSP extension's indexed
@@ -37,7 +37,7 @@ void pager_setpalette(const unsigned char *rgbx, int stride)
 
 void pager_blit(const unsigned char *src, int pitch, uint16_t *panel)
 {
-	const uint16_t *pal = pal16;
+	const uint16_t *pal = pager_pal16;
 	int x, y, i;
 
 	for (x = 0; x < PAGER_XDIM; x += STRIP) {

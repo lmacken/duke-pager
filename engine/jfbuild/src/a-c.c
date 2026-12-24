@@ -32,6 +32,14 @@ static unsigned char *gbuf, *gpal, *ghlinepal, *gtrans;
 	// a byte of any of them, for all the compiler knows, so it would load each
 	// one again for every pixel.
 
+#ifdef PAGER
+#include "direct_draw.h"
+	// While the picture is the panel's image, each hands over to its twin there.
+#define DIRECT(call) if (direct) { call; return; }
+#else
+#define DIRECT(call)
+#endif
+
 	//Global variable functions
 void setvlinebpl(int dabpl) { bpl = dabpl; }
 void fixtransluscence(void *datransoff) { gtrans = (unsigned char *)datransoff; }
@@ -51,10 +59,11 @@ void hlineasm4(int cnt, int skiploadincs, int paloffs, unsigned int by, unsigned
 	int bxinc, byinc;
 	unsigned char *pp;
 
-	palptr = &ghlinepal[paloffs];
-	pp = (unsigned char *)p;
 	if (!skiploadincs) { gbxinc = asm1; gbyinc = asm2; }
 	bxinc = gbxinc; byinc = gbyinc;
+	DIRECT(direct_hline(p, cnt+1, LEFT, direct_hlinepal, buf, bx, -bxinc, by, -byinc, glogx, glogy, SOLID))
+	palptr = &ghlinepal[paloffs];
+	pp = (unsigned char *)p;
 	for(;cnt>=0;cnt--)
 	{
 		*pp = palptr[buf[((bx>>shx)<<logy)+(by>>shy)]];
@@ -83,6 +92,23 @@ void slopevlin(void *p, int i, void *slopaloffs, int cnt, int bx, int by)
 
 	bz = (int)asm3; bzinc = (asm1>>3);
 	slopalptr = (intptr_t *)slopaloffs;
+#ifdef PAGER
+	if (direct)
+	{
+		uint16_t *to = (uint16_t *)p;
+		int half = direct_odd(to)*2;
+		for(;cnt>0;cnt--)
+		{
+			i = krecip(bz>>6); bz += bzinc;
+			u = bx+x3*i;
+			v = by+y3*i;
+			*to++ = COLOUR((const char *)slopalptr[0]+half, buf[((u>>shx)<<logy)+(v>>shy)]);
+			half ^= 2;
+			slopalptr--;
+		}
+		return;
+	}
+#endif
 	pp = (unsigned char *)p;
 	for(;cnt>0;cnt--)
 	{
@@ -105,6 +131,7 @@ void vlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufplc
 	const int logy = glogy, pitch = bpl;
 	unsigned char *pp;
 
+	DIRECT(direct_vline(p, cnt+1, pal, buf, vplc, vinc, logy, SOLID))
 	pp = (unsigned char *)p;
 	for(;cnt>=0;cnt--)
 	{
@@ -122,6 +149,7 @@ void mvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufpl
 	const int logy = glogy, pitch = bpl;
 	unsigned char ch, *pp;
 
+	DIRECT(direct_vline(p, cnt+1, pal, buf, vplc, vinc, logy, MASKED))
 	pp = (unsigned char *)p;
 	for(;cnt>=0;cnt--)
 	{
@@ -140,6 +168,8 @@ void tvlineasm1(int vinc, void *paloffs, int cnt, unsigned int vplc, void *bufpl
 	const int logy = glogy, pitch = bpl;
 	unsigned char ch, *pp;
 
+	DIRECT(if (transmode) direct_vline(p, cnt+1, pal, buf, vplc, vinc, logy, THIN);
+		else direct_vline(p, cnt+1, pal, buf, vplc, vinc, logy, THICK))
 	pp = (unsigned char *)p;
 	if (transmode)
 	{
@@ -173,6 +203,7 @@ void mhline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int b
 	unsigned char ch, *pp;
 	(void)junk;
 
+	DIRECT(direct_hline(p, cntup16>>16, RIGHT, pal, buf, bx, xinc, by, yinc, glogx, glogy, MASKED))
 	pp = (unsigned char *)p;
 	for(cntup16>>=16;cntup16>0;cntup16--)
 	{
@@ -194,6 +225,8 @@ void thline(void *bufplc, unsigned int bx, int cntup16, int junk, unsigned int b
 	unsigned char ch, *pp;
 	(void)junk;
 
+	DIRECT(if (transmode) direct_hline(p, cntup16>>16, RIGHT, pal, buf, bx, xinc, by, yinc, glogx, glogy, THIN);
+		else direct_hline(p, cntup16>>16, RIGHT, pal, buf, bx, xinc, by, yinc, glogx, glogy, THICK))
 	pp = (unsigned char *)p;
 	if (transmode)
 	{
@@ -235,6 +268,7 @@ void spritevline(int bx, int by, int cnt, void *bufplc, void *p)
 	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char *pp;
 
+	DIRECT(direct_sprite(p, cnt-1, pal, buf, bx, xinc, by, yinc, ysiz, SOLID))
 	pp = (unsigned char *)p;
 	for(;cnt>1;cnt--)
 	{
@@ -260,6 +294,7 @@ void mspritevline(int bx, int by, int cnt, void *bufplc, void *p)
 	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char ch, *pp;
 
+	DIRECT(direct_sprite(p, cnt-1, pal, buf, bx, xinc, by, yinc, ysiz, MASKED))
 	pp = (unsigned char *)p;
 	for(;cnt>1;cnt--)
 	{
@@ -286,6 +321,8 @@ void tspritevline(int bx, int by, int cnt, void *bufplc, void *p)
 	const int ysiz = glogy, xinc = gbxinc, yinc = gbyinc, pitch = bpl;
 	unsigned char ch, *pp;
 
+	DIRECT(if (transmode) direct_sprite(p, cnt-1, pal, buf, bx, xinc, by, yinc, ysiz, THIN);
+		else direct_sprite(p, cnt-1, pal, buf, bx, xinc, by, yinc, ysiz, THICK))
 	pp = (unsigned char *)p;
 	if (transmode)
 	{

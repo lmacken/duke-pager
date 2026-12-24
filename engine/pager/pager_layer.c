@@ -24,15 +24,40 @@
 #include "a.h"
 #include "engine_priv.h"
 #include "pager.h"
+#include "direct.h"
 
 int displaycnt = 1;
 
 static unsigned char *frame;
 
+// --draw HOW, the one option that is not a backend's:
+//   screen   everything through the game's own 256-colour screen
+//   direct   a level straight into the panel's image (direct.h), same colours
+//   light    the same, with light worked out in the panel's colours
+static int draw_arg(int argc, char **argv)
+{
+	static const char *how[] = { "screen", "direct", "light" };
+	int i, j, n = 1;
+
+	for (i = 1; i < argc; i++) {
+		if (strcmp(argv[i], "--draw")) { argv[n++] = argv[i]; continue; }
+		for (j = 0; j < 3; j++)
+			if (argv[i + 1] && !strcmp(argv[i + 1], how[j])) break;
+		if (j == 3) {
+			fprintf(stderr, "duke: --draw screen, direct or light\n");
+			exit(2);
+		}
+		direct_how = j;
+		i++;
+	}
+	return n;
+}
+
 int main(int argc, char **argv)
 {
 	int r;
 
+	argc = draw_arg(argc, argv);
 	argc = backend_args(argc, argv);
 	argv[argc] = NULL;
 	_buildargc = argc;
@@ -273,9 +298,68 @@ int setvideomode(int xdim, int ydim, int bitspp, int fullsc)
 
 const char *getdisplayname(int display) { (void)display; return "Pager"; }
 
+static void screenlines(intptr_t at, int pitch, int pixel)
+{
+	int i;
+
+	frameplace = at;
+	bytesperline = pitch;
+	xbytes = pixel;
+	for (i = 0; i <= ydim; i++)
+		ylookup[i] = i * pitch;
+	setvlinebpl(pitch);
+}
+
+// The picture shown last, if it was drawn straight into the panel's image: it
+// is nowhere else. Good until the next one is shown, and only to be read.
+static const uint16_t *shown;
+static uint16_t *fading;
+
+static void direct_end(void)
+{
+	direct = 0;
+	screenlines((intptr_t)frame, xdim + 4, 1);
+}
+
+void direct_begin(int same)
+{
+	if (direct_how == DRAW_SCREEN || direct || offscreenrendering) return;
+	if (same && !shown) return;
+	direct_newpalette();
+	direct_image = backend_frame();
+	if (same && direct_image != shown)
+		memcpy(direct_image, shown, PANEL_W * PANEL_H * 2);
+	direct = 1;
+	screenlines((intptr_t)(direct_image + PANEL_W - 1), -2, PANEL_W * 2);
+}
+
+// The game fades a picture out by showing it again and again in a darker
+// palette. One that was drawn straight into the image has no palette, so it is
+// kept, and darkened as the palette would have been.
+void direct_fade(int on)
+{
+	const uint16_t *last = direct ? direct_image : shown;
+
+	free(fading);
+	fading = NULL;
+	if (!on || !last) return;
+	if (direct) direct_end();
+	fading = (uint16_t *)malloc(PANEL_W * PANEL_H * 2);
+	if (fading) memcpy(fading, last, PANEL_W * PANEL_H * 2);
+}
+
 void showframe(void)
 {
-	pager_blit(frame, bytesperline, backend_frame());
+	shown = NULL;
+	if (direct) {
+		shown = direct_image;
+		direct_end();
+	} else if (fading) {
+		direct_fadeimage(backend_frame(), fading, palfadergb.r >> 2, palfadergb.g >> 2,
+			palfadergb.b >> 2, palfadedelta >> 2);
+	} else {
+		pager_blit(frame, bytesperline, backend_frame());
+	}
 	backend_present();
 }
 

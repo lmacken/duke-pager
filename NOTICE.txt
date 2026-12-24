@@ -21,7 +21,7 @@ Silverman, with contributions by Richard Gobeille
 The changes for the Pager
   Copyright (C) 2026 Luke Macken
   GNU General Public License, version 2 or later (GPL.TXT); those to JFBuild,
-  and pager_layer.c, which is made from it, under BUILDLIC.TXT
+  and pager_layer.c and direct*, which are made from it, under BUILDLIC.TXT
 The pictures of the game in the source's README.md (img/)
   They show Duke Nukem 3D, Copyright (C) 1996 3D Realms Entertainment, and are
   not under the GPL

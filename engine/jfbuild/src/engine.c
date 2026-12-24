@@ -20,6 +20,11 @@
 #include "baselayer_priv.h"
 
 #include "engine_priv.h"
+#ifdef PAGER
+#include "direct.h"
+#else
+#define XAT(x) (x)
+#endif
 #if USE_POLYMOST
 # include "polymost_priv.h"
 # if USE_OPENGL
@@ -488,6 +493,7 @@ static int swall[MAXXDIM], lwall[MAXXDIM+4];
 int xdimen = -1, xdimenrecip, halfxdimen, xdimenscale, xdimscale;
 int wx1, wy1, wx2, wy2, ydimen, ydimenscale;
 intptr_t frameoffset;
+static int hlinepal;	// the number of globalpalwritten
 
 static int nrx1[8], nry1[8], nrx2[8], nry2[8];	// JBF 20031206: Thanks Ken
 
@@ -587,6 +593,9 @@ static int mirrorsx1, mirrorsy1, mirrorsx2, mirrorsy2;
 
 static int setviewcnt = 0;	// interface layers use this now
 static intptr_t bakframeplace[4];
+#ifdef PAGER
+static int bakdirect[4];
+#endif
 static int bakxsiz[4], bakysiz[4];
 static int bakwindowx1[4], bakwindowy1[4];
 static int bakwindowx2[4], bakwindowy2[4];
@@ -614,6 +623,18 @@ unsigned char palfadedelta = 0;
 static inline int getpalookup(int davis, int dashade)
 {
 	return(min(max(dashade+(davis>>8),0),numpalookups-1));
+}
+
+
+//
+// shades (internal) -- the colours of a palette for a distance and a shade
+//
+static inline intptr_t shades(int pal, int davis, int dashade)
+{
+#ifdef PAGER
+	if (direct) return((intptr_t)direct_shades(pal,davis,dashade));
+#endif
+	return((intptr_t)palookup[pal] + (getpalookup(davis,dashade)<<8));
 }
 
 
@@ -889,14 +910,14 @@ static void maskwallscan(int x1, int x2, short *uwal, short *dwal, int *swal, in
 #else	// USING_A_C
 	(void)i; (void)u4; (void)d4; (void)dax; (void)z; (void)bad;
 
-	p = startx+frameoffset;
-	for(x=startx;x<=x2;x++,p++)
+	p = XAT(startx)+frameoffset;
+	for(x=startx;x<=x2;x++,p+=XAT(1))
 	{
 		y1ve[0] = max(uwal[x],startumost[x+windowx1]-windowy1);
 		y2ve[0] = min(dwal[x],startdmost[x+windowx1]-windowy1);
 		if (y2ve[0] <= y1ve[0]) continue;
 
-		palookupoffse[0] = fpalookup+(getpalookup((int)mulscale16(swal[x],globvis),globalshade)<<8);
+		palookupoffse[0] = shades(globalpal,(int)mulscale16(swal[x],globvis),globalshade);
 
 		bufplce[0] = lwal[x] + globalxpanning;
 		if (bufplce[0] >= tsizx) { if (xnice == 0) bufplce[0] %= tsizx; else bufplce[0] &= tsizx; }
@@ -1000,9 +1021,12 @@ static void hline(int xr, int yp)
 	asm1 = globalx1*r;
 	asm2 = globaly2*r;
 	s = ((int)getpalookup((int)mulscale16(r,globvis),globalshade)<<8);
+#ifdef PAGER
+	if (direct) direct_hlinepal = direct_shades(hlinepal,(int)mulscale16(r,globvis),globalshade);
+#endif
 
 	hlineasm4(xr-xl,0L,s,globalx2*r+globalypanning,globaly1*r+globalxpanning,
-		(void *)(ylookup[yp]+xr+frameoffset));
+		(void *)(ylookup[yp]+XAT(xr)+frameoffset));
 }
 
 
@@ -1018,15 +1042,15 @@ static void slowhline(int xr, int yp)
 	asm1 = globalx1*r;
 	asm2 = globaly2*r;
 
-	asm3 = (intptr_t)globalpalwritten + ((int)getpalookup((int)mulscale16(r,globvis),globalshade)<<8);
+	asm3 = shades(hlinepal,(int)mulscale16(r,globvis),globalshade);
 	if (!(globalorientation&256))
 	{
 		mhline((void *)globalbufplc,globaly1*r+globalxpanning-asm1*(xr-xl),(xr-xl)<<16,0L,
-			globalx2*r+globalypanning-asm2*(xr-xl),(void *)(ylookup[yp]+xl+frameoffset));
+			globalx2*r+globalypanning-asm2*(xr-xl),(void *)(ylookup[yp]+XAT(xl)+frameoffset));
 		return;
 	}
 	thline((void *)globalbufplc,globaly1*r+globalxpanning-asm1*(xr-xl),(xr-xl)<<16,0L,
-		globalx2*r+globalypanning-asm2*(xr-xl),(void *)(ylookup[yp]+xl+frameoffset));
+		globalx2*r+globalypanning-asm2*(xr-xl),(void *)(ylookup[yp]+XAT(xl)+frameoffset));
 }
 
 
@@ -1394,6 +1418,7 @@ static void ceilscan(int x1, int x2, int sectnum)
 	sectortype *sec;
 
 	sec = &sector[sectnum];
+	hlinepal = palookup[sec->ceilingpal] ? sec->ceilingpal : globalpal;
 	if (palookup[sec->ceilingpal] != globalpalwritten)
 	{
 		globalpalwritten = palookup[sec->ceilingpal];
@@ -1565,6 +1590,7 @@ static void florscan(int x1, int x2, int sectnum)
 	sectortype *sec;
 
 	sec = &sector[sectnum];
+	hlinepal = palookup[sec->floorpal] ? sec->floorpal : globalpal;
 	if (palookup[sec->floorpal] != globalpalwritten)
 	{
 		globalpalwritten = palookup[sec->floorpal];
@@ -1864,7 +1890,7 @@ static void wallscan(int x1, int x2, short *uwal, short *dwal, int *swal, int *l
 		y2ve[0] = min(dwal[x],dmost[x]);
 		if (y2ve[0] <= y1ve[0]) continue;
 
-		palookupoffse[0] = fpalookup+(getpalookup((int)mulscale16(swal[x],globvis),globalshade)<<8);
+		palookupoffse[0] = shades(globalpal,(int)mulscale16(swal[x],globvis),globalshade);
 
 		bufplce[0] = lwal[x] + globalxpanning;
 		if (bufplce[0] >= tsizx) { if (xnice == 0) bufplce[0] %= tsizx; else bufplce[0] &= tsizx; }
@@ -1873,7 +1899,7 @@ static void wallscan(int x1, int x2, short *uwal, short *dwal, int *swal, int *l
 		vince[0] = swal[x]*globalyscale;
 		vplce[0] = globalzd + vince[0]*(y1ve[0]-globalhoriz+1);
 
-		vlineasm1(vince[0],(void *)palookupoffse[0],y2ve[0]-y1ve[0]-1,vplce[0],(void *)(bufplce[0]+waloff[globalpicnum]),(void *)(x+frameoffset+ylookup[y1ve[0]]));
+		vlineasm1(vince[0],(void *)palookupoffse[0],y2ve[0]-y1ve[0]-1,vplce[0],(void *)(bufplce[0]+waloff[globalpicnum]),(void *)(XAT(x)+frameoffset+ylookup[y1ve[0]]));
 	}
 
 #endif
@@ -1898,7 +1924,7 @@ static void transmaskvline(int x)
 	y2v--;
 	if (y2v < y1v) return;
 
-	palookupoffs = (intptr_t)palookup[globalpal] + (getpalookup((int)mulscale16(swall[x],globvis),globalshade)<<8);
+	palookupoffs = shades(globalpal,(int)mulscale16(swall[x],globvis),globalshade);
 
 	vinc = swall[x]*globalyscale;
 	vplc = globalzd + vinc*(y1v-globalhoriz+1);
@@ -1907,7 +1933,7 @@ static void transmaskvline(int x)
 	if (i >= tilesizx[globalpicnum]) i %= tilesizx[globalpicnum];
 	bufplc = waloff[globalpicnum]+i*tilesizy[globalpicnum];
 
-	p = ylookup[y1v]+x+frameoffset;
+	p = ylookup[y1v]+XAT(x)+frameoffset;
 
 	tvlineasm1(vinc,(void *)palookupoffs,y2v-y1v,vplc,(void *)bufplc,(void *)p);
 }
@@ -2031,13 +2057,13 @@ static void ceilspritehline(int x2, int y)
 	asm1 = mulscale14(globalx2,v);
 	asm2 = mulscale14(globaly2,v);
 
-	asm3 = (intptr_t)palookup[globalpal] + (getpalookup((int)mulscale28(klabs(v),globvis),globalshade)<<8);
+	asm3 = shades(globalpal,(int)mulscale28(klabs(v),globvis),globalshade);
 
 	if ((globalorientation&2) == 0)
-		mhline((void *)globalbufplc,bx,(x2-x1)<<16,0L,by,(void *)(ylookup[y]+x1+frameoffset));
+		mhline((void *)globalbufplc,bx,(x2-x1)<<16,0L,by,(void *)(ylookup[y]+XAT(x1)+frameoffset));
 	else
 	{
-		thline((void *)globalbufplc,bx,(x2-x1)<<16,0L,by,(void *)(ylookup[y]+x1+frameoffset));
+		thline((void *)globalbufplc,bx,(x2-x1)<<16,0L,by,(void *)(ylookup[y]+XAT(x1)+frameoffset));
 	}
 }
 
@@ -2230,19 +2256,19 @@ static void grouscan(int dax1, int dax2, int sectnum, unsigned char dastat)
 			nptr2 = &slopalookup[y2+(shoffs>>15)];
 			while (nptr1 <= mptr1)
 			{
-				*mptr1-- = (intptr_t)palookup[globalpal] + (getpalookup((int)mulscale24(krecipasm(m1),globvis),globalshade)<<8);
+				*mptr1-- = shades(globalpal,(int)mulscale24(krecipasm(m1),globvis),globalshade);
 				m1 -= l;
 			}
 			while (nptr2 >= mptr2)
 			{
-				*mptr2++ = (intptr_t)palookup[globalpal] + (getpalookup((int)mulscale24(krecipasm(m2),globvis),globalshade)<<8);
+				*mptr2++ = shades(globalpal,(int)mulscale24(krecipasm(m2),globvis),globalshade);
 				m2 += l;
 			}
 
 			globalx3 = (globalx2>>10);
 			globaly3 = (globaly2>>10);
 			asm3 = mulscale16(y2,globalzd) + (globalzx>>6);
-			slopevlin((void *)(ylookup[y2]+x+frameoffset),krecipasm((int)asm3>>3),nptr2,y2-y1+1,globalx1,globaly1);
+			slopevlin((void *)(ylookup[y2]+XAT(x)+frameoffset),krecipasm((int)asm3>>3),nptr2,y2-y1+1,globalx1,globaly1);
 
 			if ((x&15) == 0) faketimerhandler();
 		}
@@ -4517,7 +4543,7 @@ static void dorotatesprite(int sx, int sy, int z, short a, short picnum, signed 
 	setgotpic(picnum);
 	bufplc = waloff[picnum];
 
-	palookupoffs = (intptr_t)palookup[dapalnum] + (getpalookup(0L,(int)dashade)<<8);
+	palookupoffs = shades(dapalnum,0,(int)dashade);
 
 	iv = divscale32(1L,z);
 	xv = mulscale14(sinang,iv);
@@ -4834,7 +4860,7 @@ static void dorotatesprite(int sx, int sy, int z, short a, short picnum, signed 
 			default: bx += xv*(y1-oy); by += yv*(y1-oy); oy = y1; break;
 		}
 
-		p = ylookup[y1]+x+frameplace;
+		p = ylookup[y1]+XAT(x)+frameplace;
 
 		if ((dastat&1) == 0)
 		{
@@ -5678,7 +5704,7 @@ void drawrooms(int daposx, int daposy, int daposz,
 #endif
 	//============================================================================= //POLYMOST ENDS
 
-	frameoffset = frameplace + windowy1*bytesperline + windowx1;
+	frameoffset = frameplace + windowy1*bytesperline + XAT(windowx1);
 
 	numhits = xdimen; numscans = 0; numbunches = 0;
 	maskwallcnt = 0; smostwallcnt = 0; smostcnt = 0; spritesortcnt = 0;
@@ -10076,6 +10102,9 @@ int makepalookup(int palnum, unsigned char *remapbuf, signed char r, signed char
 	int i, j, palscale;
 	unsigned char *ptr, *ptr2;
 
+#ifdef PAGER
+	direct_forget();
+#endif
 	if (palookup[palnum] == NULL)
 	{
 			//Allocate palookup buffer
@@ -10308,6 +10337,15 @@ void clearview(int dacol)
 #endif
 
 	dx = windowx2-windowx1+1;
+#ifdef PAGER
+	if (direct)
+	{
+		int x;
+		for(x=windowx1;x<=windowx2;x++)
+			for(y=windowy1;y<=windowy2;y++) direct_pixel(frameplace+ylookup[y]+XAT(x),dacol);
+		return;
+	}
+#endif
 	dacol += (dacol<<8); dacol += (dacol<<16);
 	p = frameplace+ylookup[windowy1]+windowx1;
 	for(y=windowy1;y<=windowy2;y++) {
@@ -10345,6 +10383,15 @@ void clearallviews(int dacol)
 	}
 #endif
 
+#ifdef PAGER
+	if (direct)
+	{
+		int x, y;
+		for(x=0;x<xdim;x++)
+			for(y=0;y<ydim;y++) direct_pixel(frameplace+ylookup[y]+XAT(x),dacol);
+		return;
+	}
+#endif
 	dacol += (dacol<<8); dacol += (dacol<<16);
 	clearbuf((void*)frameplace,imageSize>>2,dacol);
 
@@ -10361,6 +10408,9 @@ void plotpixel(int x, int y, unsigned char col)
 	if (!polymost_plotpixel(x,y,col)) return;
 #endif
 
+#ifdef PAGER
+	if (direct) { direct_pixel(ylookup[y]+XAT(x)+frameplace,col); return; }
+#endif
 	drawpixel((void*)(ylookup[y]+x+frameplace),(int)col);
 }
 
@@ -10374,6 +10424,9 @@ unsigned char getpixel(int x, int y)
 	if (rendmode == 3 && qsetmode == 200) return 0;
 #endif
 
+#ifdef PAGER
+	if (direct) return 0;	// (what is there is no colour of the palette)
+#endif
 	return readpixel((void*)(ylookup[y]+x+frameplace));
 }
 
@@ -10391,6 +10444,9 @@ void setviewtotile(short tilenume, int xsiz, int ysiz)
 	tilesizx[tilenume] = xsiz; tilesizy[tilenume] = ysiz;
 	bakxsiz[setviewcnt] = xsiz; bakysiz[setviewcnt] = ysiz;
 	bakframeplace[setviewcnt] = frameplace; frameplace = waloff[tilenume];
+#ifdef PAGER
+	bakdirect[setviewcnt] = direct; direct = 0; xbytes = 1;
+#endif
 	bakwindowx1[setviewcnt] = windowx1; bakwindowy1[setviewcnt] = windowy1;
 	bakwindowx2[setviewcnt] = windowx2; bakwindowy2[setviewcnt] = windowy2;
 #if USE_POLYMOST
@@ -10437,6 +10493,9 @@ void setviewback(void)
 	copybufbyte(&bakumost[windowx1],&startumost[windowx1],(windowx2-windowx1+1)*sizeof(startumost[0]));
 	copybufbyte(&bakdmost[windowx1],&startdmost[windowx1],(windowx2-windowx1+1)*sizeof(startdmost[0]));
 	frameplace = bakframeplace[setviewcnt];
+#ifdef PAGER
+	direct = bakdirect[setviewcnt]; xbytes = direct ? PANEL_W*2 : 1;
+#endif
 	if (setviewcnt == 0)
 		k = bakxsiz[0];
 	else
@@ -10510,8 +10569,11 @@ void completemirror(void)
 	if (mirrorsx2 < windowx2-windowx1-1) mirrorsx2++;
 	if (mirrorsx2 < mirrorsx1) return;
 
-	p = frameplace+ylookup[windowy1+mirrorsy1]+windowx1+mirrorsx1;
+	p = frameplace+ylookup[windowy1+mirrorsy1]+XAT(windowx1+mirrorsx1);
 	i = windowx2-windowx1-mirrorsx2-mirrorsx1; mirrorsx2 -= mirrorsx1;
+#ifdef PAGER
+	if (direct) { direct_mirror((void *)p,i,mirrorsx2+1,mirrorsy2-mirrorsy1); return; }
+#endif
 	for(dy=mirrorsy2-mirrorsy1-1;dy>=0;dy--)
 	{
 		copybufbyte((void*)(p+1),tempbuf,mirrorsx2+1);
@@ -10725,6 +10787,12 @@ void setfirstwall(short sectnum, short newfirstwall)
 }
 
 
+#ifdef PAGER
+#define DRAWCOL(p,col) do { if (direct) direct_pixel(p,col); else drawpixel((void*)(p),col); } while (0)
+#else
+#define DRAWCOL(p,col) drawpixel((void*)(p),col)
+#endif
+
 //
 // drawline256
 //
@@ -10783,7 +10851,7 @@ void drawline256(int x1, int y1, int x2, int y2, unsigned char col)
 		{
 			j = (plc>>12);
 			if ((j >= startumost[i]) && (j < startdmost[i]))
-				drawpixel((void*)(frameplace+ylookup[j]+i),col);
+				DRAWCOL(frameplace+ylookup[j]+XAT(i),col);
 			plc += inc;
 		}
 	}
@@ -10805,7 +10873,7 @@ void drawline256(int x1, int y1, int x2, int y2, unsigned char col)
 		{
 			j = (plc>>12);
 			if ((i >= startumost[j]) && (i < startdmost[j]))
-				drawpixel((void*)(j+p),col);
+				DRAWCOL(XAT(j)+p,col);
 			plc += inc; p += ylookup[1];
 		}
 	}
@@ -10832,15 +10900,15 @@ void printext256(int xpos, int ypos, short col, short backcol, const char *name,
 	for(i=0;name[i];i++)
 	{
 		letptr = &f->font[((int)(unsigned char)name[i])*f->cellh + f->cellyoff];
-		ptr = (unsigned char *)(ylookup[ypos+f->charysiz-1]+stx+frameplace);
+		ptr = (unsigned char *)(ylookup[ypos+f->charysiz-1]+XAT(stx)+frameplace);
 		for(y=f->charysiz-1;y>=0;y--)
 		{
 			for(x=f->charxsiz-1;x>=0;x--)
 			{
 				if (letptr[y]&pow2char[7-x-f->cellxoff])
-					ptr[x] = (unsigned char)col;
+					DRAWCOL((intptr_t)ptr+XAT(x),(unsigned char)col);
 				else if (backcol >= 0)
-					ptr[x] = (unsigned char)backcol;
+					DRAWCOL((intptr_t)ptr+XAT(x),(unsigned char)backcol);
 			}
 			ptr -= bytesperline;
 		}
@@ -11270,6 +11338,9 @@ int screencapture(char *filename, char mode)
 {
 	int ret;
 
+#ifdef PAGER
+	if (direct) return -1;	// (there is no picture in the palette's colours)
+#endif
 	if (filename) {
 		strcpy(capturename, filename);
 	}
