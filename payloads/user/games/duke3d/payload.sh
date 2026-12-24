@@ -69,6 +69,11 @@ Power+Up=Map  Red+Green=Menu
 Press any button to start..."
 WAIT_FOR_INPUT >/dev/null 2>&1
 
+# It takes about five seconds until the game is on the screen, and the spinner
+# turns for the first three, until the Pager's program is stopped. (Not when that
+# only lends its screen: nothing would take the spinner away afterwards.)
+[ "$TAKEOVER" != service ] || START_SPINNER "Loading Duke Nukem 3D..." >/dev/null 2>&1
+
 # >>> the screen, the buttons and the buzzer go to the game >>>
 # The Pager's own program is stopped for the game and started again after it.
 # Bluetooth and PineAP's scanning stop as well: they share one small processor

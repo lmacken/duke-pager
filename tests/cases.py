@@ -933,7 +933,7 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=(), r
     for sub in ("bin", "initd", "home"):
         (d / sub).mkdir(parents=True)
     for t in ("LOG", "WAIT_FOR_INPUT", "ERROR_DIALOG", "PINEAPPLE_PINEAPD_STOP",
-              "PINEAPPLE_PINEAPD_RESPAWN", "UI_TAKEOVER", "UI_RELEASE"):
+              "PINEAPPLE_PINEAPD_RESPAWN", "UI_TAKEOVER", "UI_RELEASE", "START_SPINNER"):
         tool(d / "bin" / t, "exit 1" if refuses and t == "UI_TAKEOVER" else "")
     for n, v in (("up", 1), ("a", 0)):
         (d / "leds" / f"{n}-led-blue").mkdir(parents=True)
@@ -990,6 +990,9 @@ def _(lab, golden, notes):
     if c("LOG Duke Nukem 3D" in calls and "WAIT_FOR_INPUT" in calls, f"nothing is said first: {calls}"):
         said = calls[calls.index("LOG Duke Nukem 3D"):calls.index("WAIT_FOR_INPUT")]
         c(len(said) <= 8 and all(len(x) <= 34 for x in said[1:]), f"too much for the Pager's screen: {said}")
+        spin = [x for x in calls if x.startswith("START_SPINNER")]
+        c(len(spin) == 1 and calls.index("WAIT_FOR_INPUT") < calls.index(spin[0]) < calls.index("pineapplepager stop"),
+          f"no spinner while it loads: {calls}")
     if c("duke3d" in calls, f"the game was not started: {calls}"):
         gave_back(c, calls)
     c(p.returncode == 0, f"exit {p.returncode}")
@@ -1052,6 +1055,7 @@ def _(lab, golden, notes):
         a, b = calls[:calls.index("duke3d")], calls[calls.index("duke3d"):]
         c("UI_TAKEOVER" in a and "UI_RELEASE" in b, f"not lent and given back: {calls}")
         c("pineapplepager stop" not in calls, "the Pager's program was stopped as well")
+        c(not any(x.startswith("START_SPINNER") for x in calls), "a spinner that nothing takes away")
         c("PINEAPPLE_PINEAPD_STOP" in a and "PINEAPPLE_PINEAPD_RESPAWN on" in b, f"PineAP: {calls}")
     p, calls = payload("payload-ui", takeover="ui", refuses=True)
     if c("duke3d" in calls, f"refused, the game was not started: {calls}"):
