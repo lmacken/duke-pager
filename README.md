@@ -142,8 +142,6 @@ estimated 15 ms of work, where it was 22.
 - **Finer shades.** What falls between two of the panel's colours is drawn as a fine
   chequerboard of both.
 - **No bare corners** when the view tips over on a wide screen, as it does when Duke dies.
-- **Whole weapons.** The rocket launcher, and the arm that reloads the pistol, were drawn
-  to end where a 4:3 screen did. Here they go on to where they leave the picture.
 
 ### 🐛 Bugs fixed
 

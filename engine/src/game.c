@@ -30,8 +30,6 @@ Changed on 2026-12-23 by Luke Macken, for the WiFi Pineapple Pager
 void pager_quotes(void);
 int pager_smoothratio(int ticks, int per);
 void pager_view(void);
-void pager_widen(void);
-int pager_wide(int tile);
 #endif
 #include "duke3d.h"
 
@@ -1342,9 +1340,6 @@ void myospal(int x, int y, short tilenum, signed char shade, char orientation, c
         a = 1024;
     else a = 0;
 
-#ifdef PAGER
-    tilenum = pager_wide(tilenum);
-#endif
     rotatesprite(x<<16,y<<16,65536L,a,tilenum,shade,p,2|orientation,windowx1,windowy1,windowx2,windowy2);
 
 }
@@ -7622,9 +7617,6 @@ void Startup(void)
     buildprintf("Loading art header.\n");
     if (loadpics("tiles000.art",MAXCACHE1DSIZE) < 0)
         gameexit("Failed loading art.");
-#ifdef PAGER
-    pager_widen();
-#endif
 
     buildprintf("Loading palette/lookups.\n");
     genspriteremaps();
