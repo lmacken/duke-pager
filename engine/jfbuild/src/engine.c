@@ -64,6 +64,7 @@ int voxscale[MAXVOXELS];
 static int ggxinc[MAXXSIZ+1], ggyinc[MAXXSIZ+1];
 static int lowrecip[1024], nytooclose, nytoofar;
 static unsigned int distrecip[65536];
+static int distrecipxdimen;	// what they were made for
 
 static int *lookups = NULL;
 int dommxoverlay = 1, beforedrawrooms = 1;
@@ -2107,6 +2108,18 @@ static void ceilspritescan(int x1, int x2)
 
 
 //
+// clampscale (internal) -- mulscale for what may be too large: far away on a
+// slope the darkness was, and came out as light
+//
+static inline int clampscale(int a, int b, int shift)
+{
+	int64_t v = ((int64_t)a*b)>>shift;
+
+	return((v > 0x3fffffff) ? 0x3fffffff : (v < -0x3fffffff) ? -0x3fffffff : (int)v);
+}
+
+
+//
 // grouscan (internal)
 //
 #define BITSOFPRECISION 3  //Don't forget to change this in A.ASM also!
@@ -2220,8 +2233,8 @@ static void grouscan(int dax1, int dax2, int sectnum, unsigned char dastat)
 
 	globvis = globalvisibility;
 	if (sec->visibility != 0) globvis = mulscale4(globvis,(int)((unsigned char)(sec->visibility+16)));
-	globvis = mulscale13(globvis,daz);
-	globvis = mulscale16(globvis,xdimscale);
+	globvis = clampscale(globvis,daz,13);
+	globvis = clampscale(globvis,xdimscale,16);
 
 	setupslopevlin(((int)(picsiz[globalpicnum]&15))+(((int)(picsiz[globalpicnum]>>4))<<8),(void *)waloff[globalpicnum],-ylookup[1]);
 
@@ -2256,12 +2269,12 @@ static void grouscan(int dax1, int dax2, int sectnum, unsigned char dastat)
 			nptr2 = &slopalookup[y2+(shoffs>>15)];
 			while (nptr1 <= mptr1)
 			{
-				*mptr1-- = shades(globalpal,(int)mulscale24(krecipasm(m1),globvis),globalshade);
+				*mptr1-- = shades(globalpal,clampscale(krecipasm(m1),globvis,24),globalshade);
 				m1 -= l;
 			}
 			while (nptr2 >= mptr2)
 			{
-				*mptr2++ = shades(globalpal,(int)mulscale24(krecipasm(m2),globvis),globalshade);
+				*mptr2++ = shades(globalpal,clampscale(krecipasm(m2),globvis,24),globalshade);
 				m2 += l;
 			}
 
@@ -2883,6 +2896,14 @@ static void drawvox(int dasprx, int daspry, int dasprz, int dasprang,
 	longptr = (int *)davoxptr;
 	xyvoxoffs = ((daxsiz+1)<<2);
 
+		//Only voxels need these: 65535 divisions, and a camera or a tilted view
+		//asked for them twice a frame when they were made in dosetaspect()
+	if (distrecipxdimen != xdimen)
+	{
+		distrecipxdimen = xdimen;
+		for(j=1;j<65536;j++) distrecip[j] = divscale20(xdimen,j);
+	}
+
 	for(cnt=0;cnt<8;cnt++)
 	{
 		switch(cnt)
@@ -3422,7 +3443,8 @@ static void drawsprite(int snum)
 								x = (xp1-globalposx) + scale(xp2-xp1,z1,z1-z2);
 								y = (yp1-globalposy) + scale(yp2-yp1,z1,z1-z2);
 
-								yp1 = dmulscale14(x,cosglobalang,y,singlobalang);
+									//(as deep as in a view of this width: the walls are)
+								yp1 = dmulscale14(x,cosviewingrangeglobalang,y,sinviewingrangeglobalang);
 								if (yp1 > 0)
 								{
 									xp1 = dmulscale14(y,cosglobalang,-x,singlobalang);
@@ -4930,7 +4952,6 @@ static void dosetaspect(void)
 			if (j != 0) j = mulscale16((int)radarang[k+1]-(int)radarang[k],j);
 			radarang2[i] = (short)(((int)radarang[k]+j)>>6);
 		}
-		for(i=1;i<65536;i++) distrecip[i] = divscale20(xdimen,i);
 		nytooclose = xdimen*2100;
 		nytoofar = 65536*16384-1048576;
 	}
@@ -5662,7 +5683,9 @@ void drawrooms(int daposx, int daposy, int daposz,
 	globalposx = daposx; globalposy = daposy; globalposz = daposz;
 	globalang = (daang&2047);
 
-	globalhoriz = mulscale16(dahoriz-100,xdimenscale)+(ydimen>>1);
+		// A view wider than 4:3 is drawn smaller for it, and looks up and down
+		// by as much less: a shot goes where the crosshair is.
+	globalhoriz = mulscale16(dahoriz-100,divscale16(xdimenscale,viewingrange))+(ydimen>>1);
 	globaluclip = (0-globalhoriz)*xdimscale;
 	globaldclip = (ydimen-globalhoriz)*xdimscale;
 

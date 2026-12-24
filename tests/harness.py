@@ -223,8 +223,8 @@ class Golden:
             return [f"no {name} in golden/metrics.json: --bless"]
         want = self.metrics[name]
         if abs(got - want) > abs(want) * tolerance:
-            return [f"{name}: {got} was {want} ({(got / want - 1) * 100:+.1f}%, "
-                    f"allowed {tolerance * 100:.1f}%)"]
+            change = f"{(got / want - 1) * 100:+.1f}%, " if want else ""
+            return [f"{name}: {got} was {want} ({change}allowed {tolerance * 100:.1f}%)"]
         return []
 
     def save(self):

@@ -38,6 +38,8 @@ this repository.
 | `menu-*` | new game, back out, quit, with the Pager's buttons |
 | `play-*` | walking, sidestepping, jumping, crouching, firing, changing weapons, all of that at once, items and the map, a door, saving and loading, getting hurt, recording a demo and playing it back |
 | `level-1` to `6` | each shareware level on the hardest skill: a look into every sector, two ways |
+| `draw-*` | a level is drawn straight into the panel's image: the same pictures as through the game's own screen, but for what is see-through and for fades; light in the panel's colours is as bright as in the game's, and near them |
+| `aim` | looking up, a shot goes where the crosshair is |
 | `monkey-1` to `6` | two minutes of random buttons in each level |
 | `sound-shots` | shots are heard, in the band the buzzer can play, and do not clip |
 | `perf-*` | what a frame costs over all sectors of four levels, and the frame rate that makes |
@@ -51,9 +53,9 @@ this repository.
 caches (`emu/insncount.c`). Those counts are exact and repeat to the last digit,
 and a change of 1% in them fails the case. The time made from them is not: it is
 that model's, times 1.73, which is how much longer a frame of the Doom port took
-on a real Pager than the same model said. Duke is not Doom, and this has not
-been checked on a Pager. What the panel can take, about 25 pictures a second,
-was measured there with Doom.
+on a real Pager than the same model said. It is about right for Duke: in E1L1
+the version before `draw-*` took 15 to 20 ms a frame on a Pager, and the model
+said 17. What the panel can take was measured there too: 25.4 pictures a second.
 
 ## What it does not test
 

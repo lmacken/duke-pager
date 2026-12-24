@@ -455,6 +455,87 @@ def _(lab, golden, notes):
     return c
 
 
+# ---- a level drawn straight into the panel's image ------------------------------------------
+
+# A place with a wall in front, looked up at and shot at.
+LOOKUP = "[KeyDefinitions]\nAim_Up = \"R\", \"\"\nFire = \"LCtrl\", \"\"\n[Misc]\nCrosshairs = 1\n"
+DRAWN = {
+    # menus, the help pages, the full map and the lines over the view, there and back
+    "screens": E1L1 + ["--frames", "420", "--hash", "1", "--keys",
+        "50:f1,65:f1,80:f1,100:tab,130:tab,160:tab,190:esc,215:down,240:esc,280:f11,300:f11,340:f1"],
+    # a mirror, cameras' pictures, see-through things, water
+    "level-2": ["-v1", "-l2", "-s4", "--sweep", "2", "--frames", "4000", "--hash", "1"],
+    # to death, with the view on its side, and into the level again
+    "death": ["-v1", "-l5", "-s3", "--monkey", "5", "--frames", "1000", "--hash", "1"],
+    # a smaller view with the status bar takes the old way
+    "small": ["-v1", "-l3", "-s3", "--monkey", "2", "--frames", "300", "--hash", "1",
+        "--keys", "100:-,120:-,200:=,220:="],
+}
+for name, args in DRAWN.items():
+    play(f"draw-{name}", args)
+
+    def drawn(lab, golden, notes, name=name, args=args):
+        c = Check()
+        a, b = (lab.run(f"draw-{name}-{how}", ["--draw", how] + args, "host")
+                for how in ("screen", "direct"))
+        if not (c.ran(a) and c.ran(b) and c(len(a.hashes) == len(b.hashes), "not as many frames")):
+            return c
+        a, b = ([h.split() for h in r.hashes] for r in (a, b))
+        c(all(x[:4] == y[:4] for x, y in zip(a, b)), "the game went differently")
+        # Not the same: what is seen through (mixed from real colours, not from
+        # a table of the palette's), a fade (of the picture, not of its palette),
+        # and the tint of what stays while the player is outside the map.
+        n = sum(x[4] != y[4] for x, y in zip(a, b))
+        c.extend(golden.metric(f"draw-{name}.other", n, 0))
+        notes.append(f"{len(a) - n} of {len(a)} pictures the same")
+        return c
+    drawn.__doc__ = f"The old way and the direct one draw the same pictures: {name}"
+    case(f"draw-{name}")(drawn)
+
+
+@case("draw-light")
+def _(lab, golden, notes):
+    """Smoothed light is as bright as the game's, and near its colours"""
+    c = Check()
+    for level, place in ((1, "12,1"), (2, "60,2"), (4, "30,1"), (5, "25,0"), (6, "33,2")):
+        p = []
+        for how in ("direct", "light"):
+            r = lab.run(f"draw-light-{level}-{how}", ["--draw", how, "-v1", f"-l{level}", "-s2",
+                "--place", place, "--dump", "70", "--frames", "72"], "host")
+            if not c.ran(r):
+                return c
+            p.append((r.dir / "frame-70.ppm").read_bytes()[-480 * 222 * 3:])
+        a, b = (sum(x) / len(x) for x in p)
+        far = sum(abs(x - y) for x, y in zip(*p)) / len(p[0])
+        c(abs(a - b) < 2.5, f"E1L{level} at {place}: brightness {a:.1f} became {b:.1f}")
+        c(far < 6, f"E1L{level} at {place}: a colour is {far:.1f} off on average")
+        notes.append(f"{a:.0f}/{b:.0f}")
+    return c
+
+
+@case("aim")
+def _(lab, golden, notes):
+    """Looking up, a shot goes where the crosshair is"""
+    c = Check()
+
+    def setup(d):
+        (d / "duke3d.cfg").write_text(LOOKUP)
+    r = lab.run("aim", ["-v1", "-l1", "-s0", "--place", "12,1", "--keys", "60:r:12,100:ctrl:8",
+        "--dump", "98,125", "--frames", "128"], "host", setup=setup)
+    if not c.ran(r):
+        return c
+    a, b = ((r.dir / f"frame-{f}.ppm").read_bytes()[-480 * 222 * 3:] for f in (98, 125))
+    # what is new on the wall around the middle of the screen, where it is dark
+    hole = [(i // 3 % 480, i // 3 // 480) for i in range(0, len(a), 3)
+            if sum(a[i:i + 3]) - sum(b[i:i + 3]) > 60 and 180 < i // 3 % 480 < 245
+            and 40 < i // 3 // 480 < 200]
+    if c(hole, "no hole in the wall"):
+        x, y = (sum(p[i] for p in hole) / len(hole) for i in (0, 1))
+        c(abs(x - 240) < 20 and abs(y - 111) < 20, f"the hole is at {x:.0f},{y:.0f}, not near 240,111")
+        notes.append(f"hole at {x:.0f},{y:.0f}, crosshair at 240,111")
+    return c
+
+
 # ---- how fast -----------------------------------------------------------------------------------
 
 for n in (1, 3, 4, 5):
@@ -622,6 +703,17 @@ def _(lab, golden, notes):
     log = WORK / "run/payload-fpslog/home/fps.log"
     c(log.exists() and log.read_text() == "fast\n", f"no log: {calls}")
     c(p.returncode == 0 and not any("red" in x.split() for x in calls), f"exit {p.returncode}: {calls}")
+    return c
+
+
+@case("payload-classic")
+def _(lab, golden, notes):
+    """With a file called classic the game is told to keep to its 256 colours"""
+    c = Check()
+    for also, want in ((("classic",), "--draw direct"), ((), "")):
+        p, calls = payload("payload-classic", also=also, game='echo "$*" > told')
+        told = (WORK / "run/payload-classic/home/told").read_text().strip()
+        c(told == want, f"with {also}: told {told!r}")
     return c
 
 

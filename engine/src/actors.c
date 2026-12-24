@@ -3489,6 +3489,7 @@ void moveactors(void)
                     {
                         s->pal = 0;
                         t[0] = 0;
+                        t[3] = 0;   // (it is a place in frames[] next)
                         goto BOLT;
                     }
                     makeitfall(i);

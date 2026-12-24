@@ -1,11 +1,15 @@
 {
- "perf-1.insns": 2719082,
- "perf-1.model_ms": 9.523,
- "perf-3.insns": 2942746,
- "perf-3.model_ms": 10.176,
- "perf-4.insns": 2965572,
- "perf-4.model_ms": 10.491,
- "perf-5.insns": 2933083,
- "perf-5.model_ms": 9.851,
+ "draw-death.other": 8,
+ "draw-level-2.other": 305,
+ "draw-screens.other": 0,
+ "draw-small.other": 5,
+ "perf-1.insns": 2462790,
+ "perf-1.model_ms": 8.539,
+ "perf-3.insns": 2575819,
+ "perf-3.model_ms": 8.901,
+ "perf-4.insns": 2645174,
+ "perf-4.model_ms": 9.368,
+ "perf-5.insns": 2612967,
+ "perf-5.model_ms": 8.666,
  "sound-shots.rms": 8227
 }
