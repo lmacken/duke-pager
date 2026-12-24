@@ -1,0 +1,19 @@
+There is no single licence for what is in this repository: every file stays
+under its own.
+
+  engine/GPL.TXT                 The GNU General Public License, version 2 or
+                                 later: the game, its libraries, and all that
+                                 was written for the Pager, with the payload,
+                                 the tools and the tests.
+
+  engine/jfbuild/buildlic.txt    Ken Silverman's licence for the Build engine:
+                                 engine/jfbuild/, and pager_layer.c and direct*
+                                 in engine/pager/, which are derived from it.
+                                 No commercial use.
+
+  NOTICE.txt                     Everybody whose work is in this, and the terms.
+
+The program that is built from both may not be passed on: README.md says why,
+under "Why there is no download". The game's data is not here. The pictures of
+the game in img/ show Duke Nukem 3D, (C) 1996 3D Realms Entertainment, and are
+under neither licence.
