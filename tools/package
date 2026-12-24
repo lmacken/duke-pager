@@ -7,6 +7,8 @@
 # The compiler is the OpenWrt SDK for the Pager's firmware: the one in
 # PAGER_SDK or build/openwrt-sdk, or else OpenWrt's own container of it, which
 # podman or docker downloads the first time (700 MB).
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
 SDK=${PAGER_SDK:-$R/build/openwrt-sdk}
@@ -30,7 +32,8 @@ fi
 export STAGING_DIR="$SDK/staging_dir"
 
 make -s -j"$(nproc)" -C "$R/engine" -f Makefile.pager CROSS="$CROSS"
-D=$R/build/package/duke3d
+TO=${PACKAGE_TO:-$R/build}      # (the tests have it made elsewhere)
+D=$TO/package/duke3d
 mkdir -p "$D"
 "${CROSS}strip" -o "$D/duke3d" "$R/engine/build/pager/duke3d"
 cp "$R/payloads/user/games/duke3d/payload.sh" "$D/"
@@ -39,7 +42,7 @@ cp "$R/engine/jfbuild/buildlic.txt" "$D/BUILDLIC.TXT"
 cp "$R/engine/pager/MUSL.TXT" "$D/"
 { cat "$R/NOTICE.txt"; echo "  commit $AT"; } > "$D/NOTICE.txt"
 chmod +x "$D/duke3d" "$D/payload.sh"
-python3 - "$R/build/package" "$R/build/duke3d-pager.zip" <<'P'
+python3 - "$TO/package" "$TO/duke3d-pager.zip" <<'P'
 import os, sys, zipfile
 root, out = sys.argv[1:]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

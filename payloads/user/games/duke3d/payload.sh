@@ -2,11 +2,11 @@
 # Title: Duke Nukem 3D
 # Description: Duke Nukem 3D for the Pager
 # Author: @lmacken
-# Version: 0.1
+# Version: 1.0
 # Category: Games
 
-# A prototype. It needs the game's data beside it: DUKE3D.GRP, of the
-# shareware release or of a full game.
+# It needs the game's data beside it: DUKE3D.GRP, of the shareware release or
+# of a full game.
 #   scp DUKE3D.GRP root@172.16.52.1:/root/payloads/user/games/duke3d/
 # Settings, saved games and demos are kept here too.
 #
@@ -36,8 +36,7 @@ PAYLOAD_DIR="/root/payloads/user/games/duke3d"
 GAME_LOG="${TMPDIR:-/tmp}/duke3d.log"
 ENGINE="$PAYLOAD_DIR/duke3d"
 
-# The Pager's own program is stopped for the game. (On newer firmware it can
-# lend its screen instead, but goes on dimming it: see the Doom payload.)
+# service: the Pager's own program is stopped for the game; ui: see below
 : "${TAKEOVER:=service}"
 
 # The game is dark: the screen's light goes up to this for it, of 16, unless
@@ -64,20 +63,25 @@ LOG "Red fires, Green opens doors, Red and Green at once is the menu. Press any 
 WAIT_FOR_INPUT >/dev/null 2>&1
 
 # >>> the screen, the buttons and the buzzer go to the game >>>
-# Firmware 1.1.2 and later hand the screen and the buttons to a payload
-# (UI_TAKEOVER) and take them back (UI_RELEASE) with the Pager's own
-# program still running: nothing has to start again after the game, the
-# log and the dialogs work the moment it ends, and the web interface stays
-# up throughout. On older firmware, or if the Pager says no, its program
-# is stopped for the game and started again after it. Bluetooth and
-# PineAP's scanning stop for the game either way: it shares one small
-# processor with them.
+# The Pager's own program is stopped for the game and started again after it.
+# Bluetooth and PineAP's scanning stop as well: they share one small processor
+# with the game.
 #
-# (INITD: where the services' scripts are. The tests put stand-ins there.)
+# TAKEOVER=ui, set ahead of these lines, is another way that firmware 1.1.2
+# and later have: they hand the screen and the buttons to a payload
+# (UI_TAKEOVER) and take them back (UI_RELEASE) with the Pager's program still
+# running, and the web interface stays up. But its idle timers run on and see
+# no buttons, the game having them: it dims the screen after dim_timeout and
+# switches it off after lcd_timeout. If the Pager says no, its program is
+# stopped after all.
+#
+# (INITD, LIGHTS: where the services' scripts and the lights are. The tests
+# put stand-ins there.)
 : "${INITD:=/etc/init.d}"
+: "${LIGHTS:=/sys/class/leds}"
 
 # the D-pad lights as they are now, to put back afterwards
-LEDS=$(for f in /sys/class/leds/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
+LEDS=$(for f in "$LIGHTS"/*-led-*/brightness; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done)
 TOOK=
 
 # the screen's light: as the Pager is set (now, it may be dimmed)
@@ -119,10 +123,6 @@ trap restore EXIT
 trap 'exit 1' HUP INT TERM
 
 "$INITD/bluetoothd" stop 2>/dev/null
-# (TAKEOVER=service, set ahead of these lines: the Pager's program is
-# stopped also where it could lend its screen. Lent, it keeps its idle
-# timers running and sees no buttons, the game having them: it dims the
-# screen after dim_timeout and switches it off after lcd_timeout.)
 if [ "${TAKEOVER:-ui}" != service ] && command -v UI_TAKEOVER >/dev/null 2>&1 && UI_TAKEOVER >/dev/null 2>&1; then
     TOOK=ui
     PINEAPPLE_PINEAPD_STOP >/dev/null 2>&1
