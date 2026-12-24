@@ -1,4 +1,7 @@
-"""cases.py - what is tested. See README.md."""
+"""cases.py - what is tested. See README.md.
+
+Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
+"""
 import math
 import os
 import re
@@ -7,6 +10,7 @@ import signal
 import struct
 import subprocess
 import time
+import zipfile
 
 from harness import DEVICE_PER_MODEL, ENGINE, PANEL_MS, WORK, model_ms
 
@@ -60,8 +64,8 @@ def play(name, args, cost=1):
 
 # ---- it starts, and shows what it should ------------------------------------------------
 
-TITLE = play("boot-title", ["--frames", "560", "--hash", "20", "--state", "20", "--dump", "340,540"])
-LEVEL = play("boot-e1l1", E1L1 + ["--frames", "300", "--hash", "20", "--state", "20",
+TITLE = play("boot-title", ["--frames", "560", "--hash", "1", "--state", "20", "--dump", "340,540"])
+LEVEL = play("boot-e1l1", E1L1 + ["--frames", "300", "--hash", "1", "--state", "20",
                                   "--dump", "60,280", "--sndout", "sound.wav"])
 
 
@@ -73,7 +77,7 @@ def _(lab, golden, notes):
     if c.ran(r):
         c(r.at(300)["gm"] == 0, f"no title: {r.at(300)}")
         c(r.end["menu"] == 0, f"no menu after it: {r.end}")
-        c.extend(golden.text("boot-title", r.hashes))
+        c.extend(golden.text("boot-title", r.hashes, 20))
     return c
 
 
@@ -87,7 +91,7 @@ def _(lab, golden, notes):
         c(e["gm"] == 4 and e["level"] == "E1L1", f"not in E1L1: {e}")
         c(e["health"] == 100 and e["ammo"] == 48, f"not Duke as he starts: {e}")
         c(e["tics"] > 300, f"only {e['tics']} tics in 12 seconds")
-        c.extend(golden.text("boot-e1l1", r.hashes))
+        c.extend(golden.text("boot-e1l1", r.hashes, 20))
     return c
 
 
@@ -115,10 +119,16 @@ def _(lab, golden, notes):
 
 # ---- the menus -----------------------------------------------------------------------------
 
-MENU = play("menu-new-game", ["--frames", "1000", "--state", "5", "--hash", "50",
+MENU = play("menu-new-game", ["--frames", "1000", "--state", "5", "--hash", "1",
     "--buttons", "500:green,560:green,620:green,680:up,720:green"])
 QUIT = play("menu-quit", E1L1 + ["--frames", "1500", "--state", "5", "--buttons",
     "120:red:6,122:green:4,150:up,180:green,220:green,300:green,370:green,440:green,500:green"])
+INPUTS = play("menu-inputs", E1L1 + ["--frames", "300", "--state", "5", "--buttons",
+    "120:red:6,122:green:4,160:down,170:down,180:down,200:green,220:down,230:down,240:down,260:green"])
+# records a game, quits to the title, waits for the demo of it, and quits, past the order pages
+DEMO_QUIT = play("menu-demo-quit", E1L1 + ["-r", "--frames", "1700", "--state", "5", "--buttons",
+    "100:up:30,150:red:6,152:green:4,180:up,195:up,210:green,250:green,"
+    "750:red:3,765:up,780:green,810:green,890:green,960:green,1030:green,1090:green,1160:green"], 2)
 BACK = play("menu-back", E1L1 + ["--frames", "330", "--state", "5", "--buttons",
     "120:red:6,122:green:4,160:down,170:down,180:down,200:green,240:red,280:red"])
 
@@ -133,7 +143,7 @@ def _(lab, golden, notes):
         for m in (0, 100, 110):
             c(m in seen, f"menu {m} never came up")
         c(r.end["gm"] == 4 and r.end["level"] == "E1L1", f"no game started: {r.end}")
-        c.extend(golden.text("menu-new-game", r.hashes))
+        c.extend(golden.text("menu-new-game", r.hashes, 50))
     return c
 
 
@@ -162,22 +172,44 @@ def _(lab, golden, notes):
     return c
 
 
+@case("menu-inputs")
+def _(lab, golden, notes):
+    """The keys cannot be changed: the Pager's buttons press them, and would do nothing after it"""
+    c = Check()
+    r = lab.run("menu-inputs", INPUTS)
+    if c.ran(r):
+        c(r.at(215)["menu"] == 200, f"Green did not open the options: {r.at(215)}")
+        c(r.end["menu"] == 200, f"the options let one in: {r.end}")
+    return c
+
+
+@case("menu-demo-quit", 2)
+def _(lab, golden, notes):
+    """Quitting while the demo of the last game plays"""
+    c = Check()
+    r = lab.run("menu-demo-quit", DEMO_QUIT)
+    if c.ran(r):
+        c(r.at(749)["gm"] == 2 and r.at(749)["tics"] > r.at(700)["tics"], f"no demo played: {r.at(749)}")
+        c(r.end is None, "it was still running at the last frame")
+    return c
+
+
 # ---- the buttons ------------------------------------------------------------------------------
 
-MOVE = play("play-move", E1L1 + ["--frames", "330", "--state", "1", "--hash", "30", "--buttons",
+MOVE = play("play-move", E1L1 + ["--frames", "330", "--state", "1", "--hash", "1", "--buttons",
     "100:up:30,140:down:20,170:left:15,200:right:15,240:green:30,243:left:20,290:green:30,293:right:20"])
-JUMP = play("play-jump-crouch", E1L1 + ["--frames", "300", "--state", "1", "--hash", "30",
+JUMP = play("play-jump-crouch", E1L1 + ["--frames", "300", "--state", "1", "--hash", "1",
     "--buttons", "100:green:20,103:up:15,150:green:10,153:down:3,220:green:10,223:down:3"])
-FIRE = play("play-weapons", E1L1 + ["--frames", "420", "--state", "1", "--hash", "30",
+FIRE = play("play-weapons", E1L1 + ["--frames", "420", "--state", "1", "--hash", "1",
     "--keys", "100:d:2,103:n:2,106:s:2,109:t:2,112:u:2,115:f:2,118:f:2",
     "--buttons", "80:red:3,150:power,200:power,250:red:12,300:power,340:red,380:power:20"])
-DOOR = play("play-door", E1L1 + ["--frames", "240", "--state", "1", "--hash", "30",
+DOOR = play("play-door", E1L1 + ["--frames", "240", "--state", "1", "--hash", "1",
     "--place", "213,0", "--buttons", "90:up:60,160:green"])
-SAVE = play("play-save-load", E1L1 + ["--frames", "480", "--state", "1", "--hash", "30",
+SAVE = play("play-save-load", E1L1 + ["--frames", "480", "--state", "1", "--hash", "1",
     "--buttons", "80:up:30,120:green:20,125:power,180:green,250:up:60,"
     "330:red:3,331:green:3,345:down,355:down,365:green,380:green,395:green"])
 ARMED = "40:d:2,43:n:2,46:s:2,49:t:2,52:u:2,55:f:2,58:f:2"      # every weapon, every item
-FIGHT = play("play-fight", E1L1 + ["--frames", "600", "--state", "1", "--hash", "30",
+FIGHT = play("play-fight", E1L1 + ["--frames", "600", "--state", "1", "--hash", "1",
     "--keys", ARMED, "--buttons",
     # sidestepping, then fire; firing, then sidestep; both at once and a direction at once after
     "64:green:36,66:left:26,74:red:15,110:red:40,120:green:25,122:right:20,"
@@ -187,15 +219,17 @@ FIGHT = play("play-fight", E1L1 + ["--frames", "600", "--state", "1", "--hash", 
     "420:power,424:power,428:power,432:power,436:power,"
     # Red and Green, but not at once; then at once
     "340:red:12,350:green:4,560:green:4,562:red:4"])
-ITEMS = play("play-items", E1L1 + ["--frames", "560", "--state", "1", "--hash", "30",
+ITEMS = play("play-items", E1L1 + ["--frames", "560", "--state", "1", "--hash", "1",
     "--keys", ARMED,
     "--buttons", "100:power:30,105:right,115:right,150:power:10,154:left,180:power:20,"
     # the map, twice more to put it away; the weapon before; walking on with Power
     "230:power:6,232:up,250:power:6,252:up,270:power:6,272:up,300:power:6,302:down,"
     "340:up:60,350:power:3,380:power:12,383:left:20,430:power:20"])
-HURT = play("play-hurt", ["-v1", "-l2", "-s4", "--frames", "900", "--state", "5", "--hash", "50",
+KEYBOARD = play("play-keyboard", E1L1 + ["--frames", "300", "--state", "1", "--keys",
+    "100:up:30,140:down:20,170:left:15,200:right:15,230:rctrl:3,245:h:3,260:esc,275:down,285:down"])   # (h: a HoloDuke, and they have none)
+HURT = play("play-hurt", ["-v1", "-l2", "-s4", "--frames", "900", "--state", "5", "--hash", "1",
     "--vibrate", "--monkey", "9"])
-DIE = play("play-die", ["-v1", "-l6", "-s4", "--frames", "1160", "--state", "10", "--hash", "50",
+DIE = play("play-die", ["-v1", "-l6", "-s4", "--frames", "1160", "--state", "10", "--hash", "1",
     "--buttons", "60:up:30,150:red:40,300:up:50,1050:green"])
 
 
@@ -224,7 +258,7 @@ def _(lab, golden, notes):
     c(step(242, 268)[1] < -300, f"Green and left did not step left: {step(242, 268)}")
     c(step(292, 318)[1] > 300, f"Green and right did not step right: {step(292, 318)}")
     c(r.at(242)["ang"] == r.at(318)["ang"], "it turned while stepping aside")
-    c.extend(golden.text("play-move", r.hashes))
+    c.extend(golden.text("play-move", r.hashes, 30))
     return c
 
 
@@ -239,7 +273,7 @@ def _(lab, golden, notes):
         c(r.at(118)["y"] != r.at(100)["y"], "it did not go forward while jumping")
         c(eye(200) < eye(99) * 0.6, f"it did not crouch: eye {eye(200)}, standing {eye(99)}")
         c(eye(290) > eye(99) * 0.9, f"it did not stand up again: eye {eye(290)}")
-        c.extend(golden.text("play-jump-crouch", r.hashes))
+        c.extend(golden.text("play-jump-crouch", r.hashes, 30))
     return c
 
 
@@ -254,7 +288,7 @@ def _(lab, golden, notes):
         c(r.at(190)["weapon"] == 2, f"Power did not change the weapon: {r.at(190)['weapon']}")
         c(r.at(240)["weapon"] == 3, f"nor a second time: {r.at(240)['weapon']}")
         c(r.at(290)["ammo"] < 200, "the chaingun did not fire")
-        c.extend(golden.text("play-weapons", r.hashes))
+        c.extend(golden.text("play-weapons", r.hashes, 30))
     return c
 
 
@@ -279,7 +313,7 @@ def _(lab, golden, notes):
         went = [w for i, w in enumerate(went) if not i or w != went[i - 1]]
         c(len(went) == 6, f"Power five times, quickly, gave {len(went) - 1} changes: {went}")
         c(r.at(262)["ammo"] < r.at(235)["ammo"], "Red did not go on firing with the new weapon")
-        c.extend(golden.text("play-fight", r.hashes))
+        c.extend(golden.text("play-fight", r.hashes, 30))
     return c
 
 
@@ -299,7 +333,22 @@ def _(lab, golden, notes):
         c(r.at(349)["y"] != r.at(395)["y"] or r.at(349)["x"] != r.at(395)["x"], "it stopped walking")
         c(r.at(379)["ang"] == r.at(391)["ang"], "it turned with Power held")
         c(r.at(393)["ang"] != r.at(402)["ang"], "it did not turn with Power let go")
-        c.extend(golden.text("play-items", r.hashes))
+        c.extend(golden.text("play-items", r.hashes, 30))
+    return c
+
+
+@case("play-keyboard")
+def _(lab, golden, notes):
+    """A USB keyboard: the arrows walk and turn, the right Ctrl fires, Esc is the menu"""
+    c = Check()
+    r = lab.run("play-keyboard", KEYBOARD)
+    if c.ran(r):
+        way = lambda a, b: math.hypot(r.at(b)["x"] - r.at(a)["x"], r.at(b)["y"] - r.at(a)["y"])
+        c(way(99, 130) > 1000 and way(141, 160) > 300, "the arrows do not walk")
+        c(turned(r.at(169)["ang"], r.at(190)["ang"]) < -100, "left did not turn left")
+        c(turned(r.at(199)["ang"], r.at(220)["ang"]) > 100, "right did not turn right")
+        c(r.at(250)["ammo"] < r.at(229)["ammo"], "the right Ctrl did not fire")
+        c(r.end["menu"] == 50, f"Esc is not the menu: {r.end}")
     return c
 
 
@@ -311,7 +360,7 @@ def _(lab, golden, notes):
     if c.ran(r):
         c(r.at(158)["doors"] == 0, "a door was open to begin with")
         c(r.at(200)["doors"] > 0, "the door did not open")
-        c.extend(golden.text("play-door", r.hashes))
+        c.extend(golden.text("play-door", r.hashes, 30))
     return c
 
 
@@ -328,7 +377,7 @@ def _(lab, golden, notes):
             c(b"E1L1 0" in f.read_bytes()[:64], "the game was saved without a name")
         c(place(away) != place(saved), "it never went away from where it saved")
         c(place(back) == place(saved), f"not back where it saved: {place(saved)}, {place(back)}")
-        c.extend(golden.text("play-save-load", r.hashes))
+        c.extend(golden.text("play-save-load", r.hashes, 30))
     return c
 
 
@@ -340,7 +389,7 @@ def _(lab, golden, notes):
     if c.ran(r):
         c(min(s["health"] for s in r.states.values() if s["gm"] == 4) < 100, "nothing hurt Duke")
         c(re.search(r"^vibrate \d+ \d+$", r.out, re.M), "the motor never ran")
-        c.extend(golden.text("play-hurt", r.hashes))
+        c.extend(golden.text("play-hurt", r.hashes, 50))
     return c
 
 
@@ -353,21 +402,21 @@ def _(lab, golden, notes):
         c(r.states[850]["health"] <= 0 and r.states[1040]["health"] <= 0, "Duke did not die")
         c(r.end["gm"] == 4 and r.end["health"] == 100 and r.end["ammo"] == 48,
           f"Green did not start the level again: {r.end}")
-        c.extend(golden.text("play-die", r.hashes))
+        c.extend(golden.text("play-die", r.hashes, 50))
     return c
 
 
-@case("play-demo", 2)
-def _(lab, golden, notes):
-    """A demo recorded in the emulator plays back the same game"""
+def demo(lab, notes, where):
     c = Check()
     r = lab.run("play-demo", E1L1 + ["-r", "--frames", "620", "--state", "1", "--buttons",
         "100:up:60,150:red:20,200:left:20,240:up:100,300:green:30,"
-        "420:red:3,421:green:3,450:up,480:up,510:green,550:green"])
+        "420:red:3,421:green:3,450:up,480:up,510:green,550:green"], where)
     if not c.ran(r) or not c((r.dir / "demo1.dmo").exists(), "no demo1.dmo"):
         return c
     made = {s["tics"]: s for s in r.states.values() if s["gm"] == 4}
-    p = lab.run("play-demo", ["-ddemo1", "--frames", "760", "--state", "1"], keep=True)
+    p = lab.run("play-demo", ["-ddemo1", "--frames", "760", "--state", "1"], where, keep=True)
+    if where == "asan":
+        c.extend((clean(r) + clean(p))[:5])
     if c.ran(p):
         seen = {s["tics"]: s for s in p.states.values() if s["gm"] & 2}
         # Not the first tic: what is shown then is still the game before.
@@ -381,11 +430,23 @@ def _(lab, golden, notes):
     return c
 
 
+@case("play-demo", 2)
+def _(lab, golden, notes):
+    """A demo recorded in the emulator plays back the same game"""
+    return demo(lab, notes, "headless")
+
+
+@case("asan-play-demo", 2)
+def _(lab, golden, notes):
+    """play-demo, watched by the address and undefined behaviour sanitizers"""
+    return demo(lab, notes, "asan")
+
+
 # ---- all six levels ------------------------------------------------------------------------
 
 for n in range(1, 7):
     sweep = play(f"level-{n}", ["-v1", f"-l{n}", "-s4", "--sweep", "2", "--frames", "4000",
-                                "--hash", "100"], 3)
+                                "--hash", "1"], 3)
 
     def level(lab, golden, notes, n=n, sweep=sweep):
         c = Check()
@@ -395,19 +456,19 @@ for n in range(1, 7):
             if c(m, "it did not get to the end of the level"):
                 notes.append(f"{m[1]} views")
             c(r.end["level"] == f"E1L{n}", f"not in E1L{n}: {r.end}")
-            c.extend(golden.text(f"level-{n}", r.hashes))
+            c.extend(golden.text(f"level-{n}", r.hashes, 100))
         return c
     level.__doc__ = f"E1L{n} on the hardest skill: a look into every one of its sectors, two ways"
     case(f"level-{n}", 5)(level)
 
     monkey = play(f"monkey-{n}", ["-v1", f"-l{n}", "-s3", "--monkey", str(n * 11),
-                                  "--frames", "3000", "--hash", "200", "--state", "200"], 3)
+                                  "--frames", "3000", "--hash", "1", "--state", "200"], 3)
 
     def bash(lab, golden, notes, n=n, monkey=monkey):
         c = Check()
         r = lab.run(f"monkey-{n}", monkey)
         if c.ran(r):
-            c.extend(golden.text(f"monkey-{n}", r.hashes))
+            c.extend(golden.text(f"monkey-{n}", r.hashes, 200))
         return c
     bash.__doc__ = f"Two minutes of random buttons in E1L{n}, menus and saved games included"
     case(f"monkey-{n}", 4)(bash)
@@ -472,7 +533,8 @@ DRAWN = {
         "--keys", "100:-,120:-,200:=,220:="],
 }
 for name, args in DRAWN.items():
-    play(f"draw-{name}", args)
+    for how in ("screen", "direct"):        # (light is how everything else is drawn)
+        play(f"draw-{name}-{how}", ["--draw", how] + args)
 
     def drawn(lab, golden, notes, name=name, args=args):
         c = Check()
@@ -510,6 +572,54 @@ def _(lab, golden, notes):
         c(abs(a - b) < 2.5, f"E1L{level} at {place}: brightness {a:.1f} became {b:.1f}")
         c(far < 6, f"E1L{level} at {place}: a colour is {far:.1f} off on average")
         notes.append(f"{a:.0f}/{b:.0f}")
+    return c
+
+
+RECIP = r"""
+#include <stdio.h>
+#include <string.h>
+static int reciptable[2048];
+%s
+#define PAGER
+#define krecipasm krecipfast
+%s
+#undef krecipasm
+int main(void)
+{
+	unsigned n, bad = 0, all = 0, step = 1;
+	for (int i = 0; i < 2048; i++) reciptable[i] = (int)((2048LL << 30) / (i + 2048));   // as initksqrt() does
+	// every number up to 26 bits, either sign, and one in 61 of the rest
+	for (n = 1; ; n += step) {
+		if (krecipfast((int)n) != krecipasm((int)n) || krecipfast(-(int)n) != krecipasm(-(int)n)) bad++;
+		all++;
+		if (n >= 1u << 26) step = 61;
+		if (n > 0x7fffffffu - 61) break;
+	}
+	printf("%%u %%u\n", bad, all);
+	return 0;
+}
+"""
+
+
+@case("slope-maths", 2)
+def _(lab, golden, notes):
+    """What a sloped floor asks at every pixel is the same without floating point"""
+    c = Check()
+    src = (ENGINE / "jfbuild/src/engine.c").read_text("latin-1")
+    f = re.search(r"^static inline int krecipasm\(int i\)\n\{.*?^\}\n", src, re.M | re.S)
+    if not c(f and "#ifdef PAGER" in f[0], "krecipasm() is not where it was"):
+        return c
+    d = WORK / "run/slope-maths"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "t.c").write_text(RECIP % (f[0], f[0]))
+    p = subprocess.run(["gcc", "-O2", "-fno-strict-aliasing", "-fwrapv", "-o", str(d / "t"), str(d / "t.c")],
+                       capture_output=True, text=True)
+    if c(p.returncode == 0, f"it does not build: {p.stderr[:300]}"):
+        r = subprocess.run([str(d / "t")], capture_output=True, text=True, timeout=60)
+        bad, tried = map(int, r.stdout.split())
+        c(tried > 1 << 26, f"only {tried} numbers were tried")
+        c(not bad, f"{bad} of {tried} numbers come out differently")
+        notes.append(f"{tried * 2 / 1e6:.0f} million numbers")
     return c
 
 
@@ -565,56 +675,255 @@ for n in (1, 3, 4, 5):
 
 # ---- the program that goes on the Pager -----------------------------------------------------------
 
-@case("device", 6)
-def _(lab, golden, notes):
-    """The Pager's own build, with a file for its panel and a pipe for its buttons"""
-    c = Check()
-    d = WORK / "run/device/pager"
-    d.mkdir(parents=True, exist_ok=True)
-    for f in ("panel", "vib", "fps", "buttons"):
-        (d / f).unlink(missing_ok=True)
-    (d / "panel").touch()
-    (d / "vib").touch()
-    os.mkfifo(d / "buttons")
-    if not (d / "DUKE3D.GRP").exists():
+KEYS = {"up": 103, "down": 108, "left": 105, "right": 106, "power": 116, "red": 304, "green": 305}
+
+
+class Device:
+    """The Pager's own build, running in the emulator's own time, with files
+    for the panel, the motor and the log, and a pipe for the buttons. How fast
+    this machine is must not matter: whoever uses it waits for what has to
+    happen, and does not sleep and hope."""
+
+    def __init__(self, lab, name, args):
+        self.dir = d = WORK / "run" / name / "pager"
+        if d.exists():
+            shutil.rmtree(d)
+        d.mkdir(parents=True)
+        for f in ("panel", "vib"):
+            (d / f).touch()
+        os.mkfifo(d / "buttons")
         (d / "DUKE3D.GRP").symlink_to(lab.grp)
-    args = E1L1 + ["--fb", "panel", "--input", "buttons", "--vibrator", "vib",
-                   "--pcm", "/nonexistent", "--fpslog", "fps"]
-    with open(d / "log", "w") as log:
-        p = subprocess.Popen([lab.qemu, "-cpu", "24KEc", str(ENGINE / "build/pager/duke3d")] + args,
-                             cwd=d, stdout=log, stderr=subprocess.STDOUT)
-    try:
+        self.log = open(d / "log", "w")
+        self.p = subprocess.Popen(
+            [lab.qemu, "-cpu", "24KEc", str(ENGINE / "build/pager/duke3d")] + args +
+            ["--fb", "panel", "--input", "buttons", "--vibrator", "vib", "--pcm", "/nonexistent",
+             "--fpslog", "fps"], cwd=d, stdout=self.log, stderr=subprocess.STDOUT)
         # (opened for both, so that this does not wait for the game to open it)
-        with open(d / "buttons", "r+b", buffering=0) as pipe:
-            press = lambda code, v: pipe.write(struct.pack("<iiHHi", 0, 0, 1, code, v))
-            time.sleep(5)
-            before = (d / "panel").read_bytes()
-            press(105, 1)               # left
-            time.sleep(.5)
-            press(105, 0)
-            time.sleep(1)
-            after = (d / "panel").read_bytes()
-        c(p.poll() is None, f"it stopped by itself: exit {p.poll()}")
-        p.send_signal(signal.SIGTERM)
-        code = p.wait(10)
-    finally:
-        if p.poll() is None:
-            p.kill()
-            p.wait()
-    c(len(after) == 222 * 480 * 2, f"{len(after)} bytes on the panel")
-    c(len(set(struct.unpack(f"<{len(after) // 2}H", after))) > 40, "next to nothing on the panel")
-    changed = sum(before[i] != after[i] for i in range(0, min(len(before), len(after)), 2))
-    c(changed > 20000, f"turning changed {changed} pixels: do the buttons get through?")
-    c(code == 128 + signal.SIGTERM, f"exit {code} when told to stop")
-    c((d / "vib").read_bytes()[:1] == b"0", "the motor is not switched off at the end")
-    tics = [float(x) for x in re.findall(r"tics ([\d.]+)/s", (d / "fps").read_text())][1:]
-    c(tics and all(28 < t < 32 for t in tics), f"not 30 tics a second: {tics}")
+        self.pipe = open(d / "buttons", "r+b", buffering=0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.p.poll() is None:
+            self.p.kill()
+            self.p.wait()
+        self.pipe.close()
+        self.log.close()
+
+    def hold(self, *names):
+        for n in names:
+            self.pipe.write(struct.pack("<iiHHi", 0, 0, 1, KEYS[n], 1))
+
+    def let_go(self, *names):
+        for n in names:
+            self.pipe.write(struct.pack("<iiHHi", 0, 0, 1, KEYS[n], 0))
+
+    def press(self, *names, seconds=.15):
+        self.hold(*names)
+        time.sleep(seconds)
+        self.let_go(*names)
+
+    def panel(self):
+        return (self.dir / "panel").read_bytes()
+
+    def tics(self):
+        """tics a second, for each second of a level"""
+        f = self.dir / "fps"
+        t = [float(x) for x in re.findall(r"tics ([\d.]+)/s", f.read_text())] if f.exists() else []
+        return [x for x in t if x > 0]
+
+    def until(self, what, seconds=60):
+        end = time.time() + seconds
+        while time.time() < end and self.p.poll() is None:
+            if what():
+                return True
+            time.sleep(.01)
+        return bool(what())
+
+
+def differ(a, b):
+    return sum(a[i:i + 2] != b[i:i + 2] for i in range(0, min(len(a), len(b)), 2))
+
+
+@case("device", 8)
+def _(lab, golden, notes):
+    """The Pager's own build draws on its panel, turns when told to, keeps time, and stops when killed"""
+    c = Check()
+    with Device(lab, "device", E1L1) as g:
+        # Not before the ship has crashed: from then on nothing moves by itself.
+        if not c(g.until(lambda: len(g.tics()) > 10), f"it did not play: exit {g.p.poll()}, {g.tics()}"):
+            return c
+        a = g.panel()
+        c(len(a) == 222 * 480 * 2, f"{len(a)} bytes on the panel")
+        c(len(set(struct.unpack(f"<{len(a) // 2}H", a))) > 40, "next to nothing on the panel")
+        time.sleep(.5)
+        still = differ(a, g.panel())
+        g.hold("left")
+        turned = g.until(lambda: differ(a, g.panel()) > 40000, 20)
+        g.let_go("left")
+        c(still < 2000, f"{still} pixels changed with no button pressed: then turning proves nothing")
+        c(turned, f"holding left changed {differ(a, g.panel())} pixels, waiting {still}")
+        c(g.until(lambda: len(g.tics()) > 13), "it stopped playing")
+        g.p.send_signal(signal.SIGTERM)
+        code = g.p.wait(20)
+        c(code == 128 + signal.SIGTERM, f"exit {code} when told to stop")
+        c((g.dir / "vib").read_bytes()[:1] == b"0", "the motor is not switched off at the end")
+        t = g.tics()[1:]                # (the first second is not a whole one)
+        mean = sum(t) / len(t)
+        c(28.5 < mean < 31.5, f"{mean:.1f} tics a second, not 30: {t}")
+        notes.append(f"{mean:.1f} tics a second; {still} pixels changed waiting, over 40000 turning")
+    return c
+
+
+@case("device-quit", 7)
+def _(lab, golden, notes):
+    """The Pager's own build is quit with its buttons, which takes Red, Green and up"""
+    c = Check()
+    with Device(lab, "device-quit", E1L1) as g:
+        if not c(g.until(lambda: len(g.tics()) > 1), f"it did not play: exit {g.p.poll()}"):
+            return c
+        def paused():
+            """The game stops behind the menu: a while with no tics."""
+            n = len(g.tics())
+            return not g.until(lambda: len(g.tics()) > n, 2.5)
+        c(not paused(), "it stands still before the menu is open")
+        g.press("red", "green")
+        if not c(g.until(paused, 12), "Red and Green at once did not open the menu"):
+            return c
+        g.press("up")                   # the last line: Quit Game
+        time.sleep(.5)
+        g.press("green")                # really?
+        time.sleep(.5)
+        def yes():
+            g.press("green")
+            return g.until(lambda: g.p.poll() is not None, .7)
+        c(g.until(yes, 40), "Green did not end the game")
+        c(g.p.poll() == 0, f"exit {g.p.poll()}")
+        c((g.dir / "duke3d.cfg").exists(), "the settings were not written")
+        c((g.dir / "vib").read_bytes()[:1] == b"0", "the motor is not switched off at the end")
+    return c
+
+
+@case("device-new-game", 7)
+def _(lab, golden, notes):
+    """On the Pager's own build, Green alone starts a game, also when there is no sound to wait for"""
+    c = Check()
+    with Device(lab, "device-new-game", []) as g:
+        def started():                  # (there are tics in a level only)
+            g.press("green")
+            return g.until(g.tics, .7)
+        c(g.until(started, 40), "no game")
+        c(g.until(lambda: len(g.tics()) > 3, 20), f"it does not go on: {g.tics()}")
+        c(g.p.poll() is None, f"it ended: exit {g.p.poll()}")
+        c("no sound" in (g.dir / "log").read_text(), "it does not say that there is no sound")
+    return c
+
+
+@case("device-motor", 7)
+def _(lab, golden, notes):
+    """On the Pager's own build, a hit starts the motor, and it stops again"""
+    c = Check()
+    with Device(lab, "device-motor", ["-v1", "-l3", "-s4"]) as g:       # shot at from the start
+        motor = lambda: (g.dir / "vib").read_bytes()[:1]
+        if c(g.until(lambda: motor() == b"1", 40), "Duke is hit, and the motor does not run"):
+            # (until he is dead and nothing hits him any more)
+            c(g.until(lambda: motor() == b"0" and not g.until(lambda: motor() == b"1", 1.5), 40),
+              "the motor does not stop")
+            c(g.p.poll() is None, f"the game ended: exit {g.p.poll()}")
+    return c
+
+
+@case("package", 3)
+def _(lab, golden, notes):
+    """tools/package makes the folder for the Pager: the program and every licence, none of the game's data"""
+    c = Check()
+    d = WORK / "run/package"
+    if d.exists():
+        shutil.rmtree(d)
+    p = subprocess.run([str(ENGINE.parent / "tools/package")], capture_output=True, text=True,
+                       env=dict(os.environ, PACKAGE_TO=str(d), PAGER_SDK=str(lab.sdk)))
+    if not c(p.returncode == 0, f"exit {p.returncode}: {p.stderr[-300:]}"):
+        return c
+    want = {"duke3d", "payload.sh", "NOTICE.txt", "GPL.TXT", "BUILDLIC.TXT", "MUSL.TXT"}
+    have = {f.name for f in (d / "package/duke3d").iterdir()}
+    with zipfile.ZipFile(d / "duke3d-pager.zip") as z:
+        packed = {n: z.read(n) for n in z.namelist()}
+    c(have == want, f"in the folder: {sorted(have)}")
+    c(set(packed) == {f"duke3d/{n}" for n in want}, f"in the zip: {sorted(packed)}")
+    exe = packed["duke3d/duke3d"]
+    c(exe[:6] == b"\x7fELF\1\1" and struct.unpack_from("<H", exe, 18)[0] == 8, "not a program for the Pager")
+    phoff, phsize, phnum = struct.unpack_from("<I", exe, 28)[0], *struct.unpack_from("<HH", exe, 42)
+    kinds = [struct.unpack_from("<I", exe, phoff + i * phsize)[0] for i in range(phnum)]
+    c(3 not in kinds, "it needs a dynamic linker, which the Pager may not have as this one wants it")
+    c(not any(b"KenSilverman" == v[:12] for v in packed.values()), "the game's data is in it")
+    c(re.search(rb"commit \S+", packed["duke3d/NOTICE.txt"]), "NOTICE.txt does not say which source it is of")
+    notes.append(f"the program is {len(exe) / 1e6:.2f} MB")
+    return c
+
+
+@case("get-shareware")
+def _(lab, golden, notes):
+    """tools/get-shareware knows the game when it is there, and does not touch another DUKE3D.GRP"""
+    c = Check()
+    d = WORK / "run/get-shareware"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    get = lambda: subprocess.run([str(ENGINE.parent / "tools/get-shareware"), str(d)], timeout=30,
+                                 capture_output=True, text=True, env=dict(os.environ, https_proxy="http://0.0.0.0:9"))
+    (d / "DUKE3D.GRP").write_bytes(b"KenSilverman the full game")
+    p = get()
+    c(p.returncode == 1 and "it stays" in p.stderr, f"exit {p.returncode}: {p.stderr}")
+    c((d / "DUKE3D.GRP").read_bytes() == b"KenSilverman the full game", "it was overwritten")
+    (d / "DUKE3D.GRP").write_bytes(lab.grp.read_bytes())
+    p = get()
+    c(p.returncode == 0 and "is here already" in p.stdout, f"exit {p.returncode}: {p.stdout}{p.stderr}")
+    return c
+
+
+@case("scripts")
+def _(lab, golden, notes):
+    """shellcheck has nothing to say about the shell scripts"""
+    c = Check()
+    root = ENGINE.parent
+    for f in ("payloads/user/games/duke3d/payload.sh", "tools/get-shareware", "tools/package",
+              "tools/push-main", "tests/setup"):
+        p = subprocess.run(["shellcheck", str(root / f)], capture_output=True, text=True)
+        c(p.returncode == 0, p.stdout.strip()[:600])
+    return c
+
+
+@case("docs")
+def _(lab, golden, notes):
+    """What README.md and tests/README.md link to is there, and the table of cases has them all"""
+    c = Check()
+    root = ENGINE.parent
+    n = 0
+    for f in ("README.md", "tests/README.md"):
+        text = (root / f).read_text()
+        for to in re.findall(r"\]\(([^)\s]+)\)", text):
+            to, _, part = to.partition("#")
+            if re.match(r"https?:", to):
+                continue
+            n += 1
+            at = (root / f).parent / to if to else root / f
+            if c(at.exists(), f"{f}: no {to}") and part and at.suffix == ".md":
+                # as GitHub makes them: lower case, no signs, - for each space
+                have = [re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+                        for h in re.findall(r"^#+ (.*)$", at.read_text(), re.M)]
+                c(part in have, f"{f}: no heading for #{part}")
+    table = re.findall(r"^\| (`[^|]*`) \|", (root / "tests/README.md").read_text(), re.M)
+    told = [re.sub(r"\*", ".*", x) for row in table for x in re.findall(r"`([^`]+)`", row)]
+    for x in CASES:
+        c(any(re.fullmatch(t, x.name) for t in told), f"tests/README.md does not say what {x.name} is")
+    notes.append(f"{n} links")
     return c
 
 
 # ---- the payload script ----------------------------------------------------------------------------------
 
-def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=()):
+def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=(), refuses=False):
     """A folder that is the Pager as the payload sees it: every command and
     service only adds a line to calls.txt. The services in idle do not run.
     The screen's light is a file, and the game notes what it says."""
@@ -625,7 +934,10 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=()):
         (d / sub).mkdir(parents=True)
     for t in ("LOG", "WAIT_FOR_INPUT", "ERROR_DIALOG", "PINEAPPLE_PINEAPD_STOP",
               "PINEAPPLE_PINEAPD_RESPAWN", "UI_TAKEOVER", "UI_RELEASE"):
-        tool(d / "bin" / t)
+        tool(d / "bin" / t, "exit 1" if refuses and t == "UI_TAKEOVER" else "")
+    for n, v in (("up", 1), ("a", 0)):
+        (d / "leds" / f"{n}-led-blue").mkdir(parents=True)
+        (d / "leds" / f"{n}-led-blue/brightness").write_text(f"{v}\n")
     for s in ("php8-fpm", "nginx", "bluetoothd", "pineapplepager", "pineapd"):
         tool(d / "initd" / s, '[ "$1" != running ]' if s in idle else "")
     tool(d / "home/duke3d", f'[ -f DUKE3D.GRP ] || exit 9\necho "the last line"\n'
@@ -637,17 +949,27 @@ def pager_stage(d, game="exit 0", grp="DUKE3D.GRP", idle=(), light=6, also=()):
         (d / "home" / grp).write_bytes(b"KenSilverman")
 
 
-def payload(name, **stage):
+def payload(name, takeover=None, kill=False, **stage):
     d = WORK / "run" / name
     if d.exists():
         shutil.rmtree(d)
     pager_stage(d, **stage)
     env = dict(os.environ, _PAYLOAD_HOME=str(d / "home"), INITD=str(d / "initd"),
+               LIGHTS=str(d / "leds"),
                BACKLIGHT=str(d / "light"), TMPDIR=str(d), PATH=f"{d}/bin:{os.environ['PATH']}")
     env.pop("TAKEOVER", None)
     env.pop("BRIGHT", None)
+    if takeover:
+        env["TAKEOVER"] = takeover
     script = ENGINE.parent / "payloads/user/games/duke3d/payload.sh"
-    p = subprocess.run(["bash", str(script)], env=env, timeout=30, capture_output=True, text=True)
+    p = subprocess.Popen(["bash", str(script)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if kill:
+        end = time.time() + 20
+        while time.time() < end and "duke3d" not in (
+                (d / "calls.txt").read_text().splitlines() if (d / "calls.txt").exists() else []):
+            time.sleep(.02)
+        p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=30)
     time.sleep(.3)                      # what it starts in the background
     f = d / "calls.txt"
     return p, f.read_text().splitlines() if f.exists() else []
@@ -655,7 +977,7 @@ def payload(name, **stage):
 
 def gave_back(c, calls):
     game = calls.index("duke3d")
-    for s in ("bluetoothd", "pineapplepager", "pineapd"):
+    for s in ("bluetoothd", "pineapplepager", "pineapd", "nginx", "php8-fpm"):
         c(f"{s} stop" in calls[:game], f"{s} was not stopped for the game")
         c(f"{s} start" in calls[game:], f"{s} was not started again after it")
 
@@ -692,6 +1014,46 @@ def _(lab, golden, notes):
         c(f"light {want}" in calls, f"set to {light}, in the game it is not {want}: {calls}")
         now = (WORK / "run/payload-light/light").read_text().strip()
         c(now == str(light), f"set to {light}, afterwards it is {now} ({game})")
+    return c
+
+
+@case("payload-leds")
+def _(lab, golden, notes):
+    """The D-pad's lights are afterwards as they were"""
+    c = Check()
+    p, calls = payload("payload-leds", game='for f in ../leds/*/brightness; do echo 7 > "$f"; done')
+    now = {f.parent.name: f.read_text().strip() for f in (WORK / "run/payload-leds/leds").glob("*/brightness")}
+    c(now == {"up-led-blue": "1", "a-led-blue": "0"}, f"afterwards they are {now}")
+    return c
+
+
+@case("payload-killed")
+def _(lab, golden, notes):
+    """Told to stop in the middle of the game, the payload gives everything back once that has ended"""
+    c = Check()
+    p, calls = payload("payload-killed", kill=True, game='sleep 1; echo 7 > ../leds/up-led-blue/brightness')
+    if c("duke3d" in calls, f"the game was not started: {calls}"):
+        gave_back(c, calls)
+    d = WORK / "run/payload-killed"
+    c((d / "light").read_text().strip() == "6", "the screen's light stays up")
+    c((d / "leds/up-led-blue/brightness").read_text().strip() == "1", "a D-pad light stays on")
+    return c
+
+
+@case("payload-ui")
+def _(lab, golden, notes):
+    """TAKEOVER=ui: the Pager lends its screen and gets it back; if it will not, it is stopped after all"""
+    c = Check()
+    p, calls = payload("payload-ui", takeover="ui")
+    if c("duke3d" in calls, f"the game was not started: {calls}"):
+        a, b = calls[:calls.index("duke3d")], calls[calls.index("duke3d"):]
+        c("UI_TAKEOVER" in a and "UI_RELEASE" in b, f"not lent and given back: {calls}")
+        c("pineapplepager stop" not in calls, "the Pager's program was stopped as well")
+        c("PINEAPPLE_PINEAPD_STOP" in a and "PINEAPPLE_PINEAPD_RESPAWN on" in b, f"PineAP: {calls}")
+    p, calls = payload("payload-ui", takeover="ui", refuses=True)
+    if c("duke3d" in calls, f"refused, the game was not started: {calls}"):
+        gave_back(c, calls)
+        c("UI_RELEASE" not in calls, "it gave back what it did not get")
     return c
 
 

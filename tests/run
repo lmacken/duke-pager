@@ -8,9 +8,13 @@
                          the pictures in build/tests/run first)
   tests/run --no-build   with what is built already
   tests/run -j N         so many at a time
+  tests/run --here       with this machine's own make, gcc, shellcheck and qemu,
+                         not in the container that tests/setup makes
 
 Exit status: 0 every case passed; 1 some did not; 2 the tests could not be
 run, which is not a pass. See tests/README.md.
+
+Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
 """
 import argparse
 import os
@@ -27,10 +31,11 @@ ap.add_argument("-l", action="store_true")
 ap.add_argument("-j", type=int, default=os.cpu_count())
 ap.add_argument("--bless", action="store_true")
 ap.add_argument("--no-build", action="store_true")
+ap.add_argument("--here", action="store_true")
 o = ap.parse_args()
 
 cases = [c for c in CASES if not o.k or any(k in c.name for k in o.k)]
-if o.l:
+if o.l:                             # (no need of a container for that)
     for c in cases:
         print(f"{c.name:24} {c.doc}")
     sys.exit(0)
@@ -38,6 +43,8 @@ if not cases:
     sys.exit("tests: no such case")
 
 try:
+    if not o.here:
+        harness.enter_box()         # (goes on in there, from the top)
     grp, qemu, cross = harness.find_grp(), harness.find_qemu(), harness.find_cross()
 except harness.Missing as e:
     print(f"tests: NOTHING WAS TESTED. Not here: {e}", file=sys.stderr)
@@ -55,7 +62,7 @@ if not o.no_build:
 
 golden = harness.Golden(o.bless)
 bad = 0
-for case, problems, notes, seconds in harness.run_cases(cases, harness.Lab(grp, qemu), golden, o.j):
+for case, problems, notes, seconds in harness.run_cases(cases, harness.Lab(grp, qemu, os.environ["STAGING_DIR"] + "/.."), golden, o.j):
     bad += bool(problems)
     print(f"{'FAIL' if problems else 'ok  '} {case.name:24} {seconds:5.1f} s"
           + (f"  {'; '.join(notes)}" if notes else ""), flush=True)

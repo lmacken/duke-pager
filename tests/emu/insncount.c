@@ -3,7 +3,7 @@
  *
  * Counts the guest instructions qemu executes and writes the running count
  * out each time the guest makes a marker system call, which the test
- * backend (doomgeneric_headless.c, -marks) does at the start and end of
+ * backend (pager_headless.c, --marks) does at the start and end of
  * every frame it presents. The numbers are exact and the same on every run,
  * so a change of a fraction of a percent in the cost of a frame shows,
  * where the wall-clock time of an emulated run would hide it in noise.

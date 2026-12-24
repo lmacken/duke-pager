@@ -4,6 +4,8 @@ What a run says is in lines the headless backend prints (see
 engine/pager/pager_headless.c): "hash FRAME TIC STATE PANEL", "state FRAME
 key=value ...", "end FRAME ...". A case (cases.py) is a command line and what
 has to be true of the result.
+
+Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
 """
 import concurrent.futures
 import hashlib
@@ -42,6 +44,30 @@ class Missing(Exception):
 
 # ---- what is needed --------------------------------------------------------------
 
+def enter_box():
+    """Starts this program again in the container that tests/setup made, where
+    this repository is at the same place as here."""
+    if os.environ.get("DUKE_TESTS_BOX"):
+        return
+    box = shutil.which("podman") or shutil.which("docker")
+    if not box:
+        raise Missing("podman or docker (or --here, on a machine that has all of it)")
+    made_by = (TESTS / "emu/Containerfile").read_bytes()
+    image = "duke-test:" + hashlib.sha256(made_by).hexdigest()[:12]
+    if subprocess.run([box, "image", "inspect", image], capture_output=True).returncode:
+        raise Missing("the container the tests run in: tests/setup")
+    cmd = [box, "run", "--rm", "--init", "--ulimit", "core=0", "--security-opt", "label=disable",
+           "-e", "DUKE_TESTS_BOX=1", "-v", f"{ROOT}:{ROOT}", "-w", str(ROOT)]
+    if not box.endswith("podman"):  # (podman's root is whoever started it)
+        cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
+    for var in ("PAGER_SDK", "DUKE_GRP"):
+        if os.environ.get(var):
+            p = Path(os.environ[var]).resolve()
+            cmd += ["-e", f"{var}={p}", "-v", f"{p}:{p}:ro"]
+    sys.stdout.flush()
+    os.execv(box, cmd + [image, str(TESTS / "run")] + sys.argv[1:])
+
+
 def find_grp():
     for p in (os.environ.get("DUKE_GRP"), ROOT / "data/DUKE3D.GRP"):
         if p and Path(p).is_file():
@@ -56,25 +82,32 @@ def find_grp():
 def find_cross():
     sdk = Path(os.environ.get("PAGER_SDK", ROOT / "build/openwrt-sdk"))
     for d in sorted(sdk.glob("staging_dir/toolchain-mipsel_24kc_*/bin")):
-        if (d / "mipsel-openwrt-linux-musl-gcc").exists():
+        gcc = d / "mipsel-openwrt-linux-musl-gcc"
+        if gcc.exists():
             os.environ["STAGING_DIR"] = str(sdk / "staging_dir")
+            r = subprocess.run([str(gcc), "--version"], capture_output=True, text=True)
+            if r.returncode:
+                raise Missing("a way to run the compiler. It is a program for x86-64: on another "
+                              "machine, install qemu-user-static with binfmt. It said: "
+                              + r.stderr.strip()[-300:])
             return f"{d}/mipsel-openwrt-linux-musl-"
-    raise Missing("the OpenWrt SDK (ramips/mt76x8, 24.10): PAGER_SDK=, or build/openwrt-sdk")
+    raise Missing("the compiler for the Pager: tests/setup, or PAGER_SDK= an OpenWrt SDK "
+                  "(ramips/mt76x8, 24.10)")
 
 
 def find_qemu():
-    for p in (os.environ.get("QEMU_MIPSEL"), ROOT / "build/qemu/bin/qemu-mipsel",
-              shutil.which("qemu-mipsel"), "/opt/qemu/bin/qemu-mipsel"):
+    for p in (os.environ.get("QEMU_MIPSEL"), shutil.which("qemu-mipsel")):
         if p and Path(p).exists():
             r = subprocess.run([str(p), "--help"], capture_output=True, text=True)
             if "-plugin" in r.stdout:
                 return str(p)
-    raise Missing("qemu-mipsel, built with plugins: QEMU_MIPSEL=, or tests/setup")
+    raise Missing("qemu-mipsel, built with plugins: QEMU_MIPSEL=")
 
 
 def build(cross, only=()):
-    """Everything at once; returns what failed."""
-    j = f"-j{os.cpu_count()}"
+    """All four builds side by side; returns what failed."""
+    n = os.cpu_count()
+    j = f"-j{max(2, n // 2)}"
     mk = ["make", "-s", j, "-C", str(ENGINE), "-f", "Makefile.pager"]
     todo = {"headless": mk + [f"CROSS={cross}", "HEADLESS=1"],
             "pager": mk + [f"CROSS={cross}"],
@@ -82,12 +115,12 @@ def build(cross, only=()):
             "asan": mk + ["HOST=1", "SANITIZE=address,undefined"]}
     failed = {}
     WORK.mkdir(parents=True, exist_ok=True)
-    for name, cmd in todo.items():
-        if only and name not in only:
-            continue
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode:
-            failed[name] = r.stderr
+    todo = {name: cmd for name, cmd in todo.items() if not only or name in only}
+    with concurrent.futures.ThreadPoolExecutor(max(1, min(4, n // 2))) as pool:
+        for name, r in zip(todo, pool.map(
+                lambda cmd: subprocess.run(cmd, capture_output=True, text=True), todo.values())):
+            if r.returncode:
+                failed[name] = r.stderr
     qemu_inc = Path(find_qemu()).parent.parent / "include"
     so = WORK / "insncount.so"
     src = TESTS / "emu/insncount.c"
@@ -148,8 +181,8 @@ def model_ms(insns, dmiss, imiss):
 
 
 class Lab:
-    def __init__(self, grp, qemu, log=None):
-        self.grp, self.qemu = grp, qemu
+    def __init__(self, grp, qemu, sdk):
+        self.grp, self.qemu, self.sdk = grp, qemu, sdk
 
     def run(self, name, args, where="headless", count=None, timeout=100, setup=None, keep=False):
         d = WORK / "run" / name / where
@@ -196,8 +229,14 @@ class Golden:
         self.metrics = json.loads(self.metrics_file.read_text()) \
             if self.metrics_file.exists() else {}
 
-    def text(self, name, got):
+    def text(self, name, hashes, every):
+        """The hash lines of a run (one a frame): the golden file has each
+        EVERYth, to say where a run goes wrong, and one sum of them all."""
         f = GOLDEN / f"{name}.txt"
+        rows = [h.split() for h in hashes]
+        both = [hashlib.sha256(" ".join(r[i] for r in rows).encode()).hexdigest()[:16] for i in (3, 4)]
+        got = [h for h, r in zip(hashes, rows) if int(r[1]) % every == 0]
+        got.append(f"all {len(rows)} frames {both[0]} {both[1]}")
         got = "\n".join(got) + "\n"
         if self.bless:
             f.write_text(got)
@@ -211,6 +250,9 @@ class Golden:
         for w, g in zip(want, got):
             if w != g:
                 what = "the state of the game" if w.split()[3:4] != g.split()[3:4] else "the picture"
+                if w.startswith("all") and g.startswith("all"):
+                    return [f"{what} is not what it was in frames between those listed: "
+                            f"{w!r} is now {g!r}"]
                 return [f"{what} is not what it was, first at frame {w.split()[1]}: "
                         f"{w!r} is now {g!r}"]
         return [f"{len(got)} lines where there were {len(want)}"]

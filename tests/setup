@@ -1,37 +1,32 @@
 #!/bin/bash
-# setup - what tests/run needs besides the game's data, on an Ubuntu or
-# Debian machine: the OpenWrt SDK of the Pager's firmware (in
-# build/openwrt-sdk) and a qemu that can load plugins (in build/qemu), which
-# the ones that distributions package cannot always.
+# setup - what tests/run needs besides the game's data. Once; it needs podman
+# or docker, and the network.
 #
-# Needs: git, gcc, make, python3 with venv, ninja, pkg-config, libglib2.0-dev,
-# flex, bison, zstd, and podman (or docker) for the SDK, which comes out of
-# OpenWrt's own image. PAGER_SDK and QEMU_MIPSEL point tests/run at ones that
-# are there already; setup leaves those alone.
+#   build/openwrt-sdk   the compiler for the Pager's firmware (400 MB), out of
+#                       OpenWrt's own container (a download of 700 MB). With
+#                       PAGER_SDK set to an SDK that is there already, not.
+#   duke-test           the container image that the tests run in
+#                       (tests/emu/Containerfile)
+#
+# Copyright (C) 2026 Luke Macken. GNU General Public License, version 2 or later.
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
-B=$R/build
-mkdir -p "$B"
+BOX=$(command -v podman || command -v docker) || { echo "setup: it needs podman or docker" >&2; exit 1; }
 
-if [ -z "$PAGER_SDK" ] && ! ls -d "$B"/openwrt-sdk/staging_dir/toolchain-* >/dev/null 2>&1; then
-    BOX=$(command -v podman || command -v docker)
-    mkdir -p "$B/openwrt-sdk"
-    "$BOX" run --rm --user 0 -v "$B/openwrt-sdk:/out" \
-        docker.io/openwrt/sdk:ramips-mt76x8-24.10.0 sh -c 'cp -a /builder/. /out/'
+SDK=$R/build/openwrt-sdk
+if [ -z "$PAGER_SDK" ] && ! ls -d "$SDK"/staging_dir/toolchain-* >/dev/null 2>&1; then
+    echo "setup: the compiler for the Pager"
+    mkdir -p "$SDK.part"
+    "$BOX" run --rm --platform linux/amd64 docker.io/openwrt/sdk:ramips-mt76x8-24.10.0 \
+        sh -c 'cd /builder && tar c staging_dir/toolchain-* staging_dir/host/lib' | tar x -C "$SDK.part"
+    ls -d "$SDK.part"/staging_dir/toolchain-*/bin/mipsel-openwrt-linux-musl-gcc >/dev/null
+    mv "$SDK.part" "$SDK"
 fi
 
-if [ -z "$QEMU_MIPSEL" ] && [ ! -x "$B/qemu/bin/qemu-mipsel" ]; then
-    S=$B/qemu-src
-    [ -d "$S" ] || git clone -q --depth 1 -b v7.2.22 https://gitlab.com/qemu-project/qemu.git "$S"
-    git -C "$S" submodule --quiet update --init --depth 1 \
-        ui/keycodemapdb tests/fp/berkeley-softfloat-3 tests/fp/berkeley-testfloat-3
-    mkdir -p "$B/qemu-build"
-    cd "$B/qemu-build"
-    "$S/configure" --prefix="$B/qemu" --target-list=mipsel-linux-user --enable-plugins \
-        --disable-system --disable-docs --disable-tools --disable-werror \
-        --with-git-submodules=ignore >configure.log
-    ninja >ninja.log
-    ninja install >install.log
-    install -D "$S/include/qemu/qemu-plugin.h" "$B/qemu/include/qemu-plugin.h"
+# (named after what makes it: when that changes, so does the image)
+IMAGE=duke-test:$(sha256sum "$R/tests/emu/Containerfile" | cut -c1-12)
+if ! "$BOX" image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "setup: the image $IMAGE"
+    "$BOX" build -t "$IMAGE" -f "$R/tests/emu/Containerfile" "$R/tests/emu"
 fi
 echo "ready: tests/run"

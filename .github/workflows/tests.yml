@@ -1,0 +1,95 @@
+# The tests (tests/README.md) on every push and pull request: all four builds,
+# the Pager's program in an emulator of its processor, and everything once
+# more under the sanitizers.
+#
+# What a runner fetches, and keeps between runs:
+#   the shareware game      the complete, unchanged release (tools/get-shareware)
+#   the Pager's compiler    400 MB, out of OpenWrt's container (tests/setup)
+#   the tests' container    500 MB (tests/emu/Containerfile)
+#
+# Nothing that is built here leaves the runner, and neither do the game's data
+# or pictures of it: README.md says why, under "Why there is no download". What
+# is kept of a failed run is what the game printed.
+#
+# main itself is left out: tools/push-main puts a commit there once it has
+# passed on the branch ci-staging.
+name: tests
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the shareware release
+        uses: actions/cache@v6
+        with:
+          path: data/3dduke13.zip
+          key: shareware-${{ hashFiles('tools/get-shareware') }}
+
+      - name: The shareware game
+        run: tools/get-shareware
+
+      - name: Cache the compiler
+        uses: actions/cache@v6
+        with:
+          path: build/openwrt-sdk
+          key: compiler-${{ hashFiles('tests/setup') }}
+
+      - name: Cache the container
+        id: box
+        uses: actions/cache@v6
+        with:
+          path: build/duke-test.tar
+          key: box-${{ hashFiles('tests/emu/Containerfile') }}
+
+      - name: The compiler and the container
+        run: |
+          [ ! -f build/duke-test.tar ] || podman load -q -i build/duke-test.tar
+          tests/setup
+          [ -f build/duke-test.tar ] ||
+            podman save -q -o build/duke-test.tar "$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -m1 duke-test:)"
+
+      - name: Tests
+        run: |
+          set -o pipefail
+          tests/run 2>&1 | tee build/tests.log
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f build/tests.log ] || exit 0
+          {
+            echo '```'
+            grep -v '^ok ' build/tests.log | tail -n 100
+            grep '^ok .*[a-z]' build/tests.log | cut -c1-150 | sort
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # (only what was printed: the folders have the game's data in them)
+      - name: What the game printed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: |
+            build/tests.log
+            build/tests/run/**/log
+          retention-days: 14
+          if-no-files-found: ignore
