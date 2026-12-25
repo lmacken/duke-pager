@@ -13,6 +13,8 @@
 **[🔒 Why no download?](#-why-there-is-no-download)** ·
 **[🔧 Hacking on it](#-hacking-on-it)**
 
+[![tests](https://github.com/lmacken/duke-pager/actions/workflows/tests.yml/badge.svg?branch=ci-staging)](https://github.com/lmacken/duke-pager/actions/workflows/tests.yml)
+
 </div>
 
 [JFDuke3D](http://www.jonof.id.au/jfduke3d) on the Hak5 WiFi Pineapple Pager. You
