@@ -18,7 +18,7 @@ ZIP=c67efd179022bc6d9bde54f404c707cbcbdc15423c20be72e277bc2bdddf3d0e
 GRP=f943d0c2e2a0803a644a2107c81ea897dec87596d9dd1a6a432131ad6f5818d6
 TO=${1:-$(cd "$(dirname "$0")/.." && pwd)/data}
 
-is() { echo "$1  $2" | sha256sum -c --quiet >/dev/null 2>&1; }
+is() { echo "$1  $2" | sha256sum -c --quiet - >/dev/null 2>&1; }
 
 mkdir -p "$TO"
 cd "$TO"
