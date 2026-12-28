@@ -54,7 +54,7 @@ SRCS := \
 OBJS := $(SRCS:%.c=$(B)/%.o)
 
 $(B)/duke3d: $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LIBS)
+	+$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 $(B)/%.o: %.c Makefile.pager
 	@mkdir -p $(@D)
